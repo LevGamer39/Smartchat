@@ -1,0 +1,201 @@
+"""Доменные операции бота. Не зависят от Telegram-транспорта."""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    PersonalPromise,
+    ProofKind,
+    Task,
+    TaskProof,
+    TaskStatus,
+    TeamChat,
+    User,
+    UserRole,
+)
+
+ALLOWED_TRANSITIONS: dict[TaskStatus, set[TaskStatus]] = {
+    TaskStatus.in_progress: {TaskStatus.blocked, TaskStatus.pending_acceptance},
+    TaskStatus.blocked: {TaskStatus.in_progress, TaskStatus.pending_acceptance},
+    TaskStatus.pending_acceptance: {TaskStatus.done, TaskStatus.in_progress},
+    TaskStatus.done: set(),
+}
+
+
+class TaskTransitionError(ValueError):
+    pass
+
+
+def telegram_full_name(tg_user: Any) -> str:
+    """Полное имя из объекта Telegram User (aiogram или упрощённый stub)."""
+    parts = [
+        getattr(tg_user, "first_name", None),
+        getattr(tg_user, "last_name", None),
+    ]
+    name = " ".join(p.strip() for p in parts if p and p.strip())
+    if name:
+        return name
+    username = getattr(tg_user, "username", None)
+    if username:
+        return username
+    return str(getattr(tg_user, "id", "unknown"))
+
+
+def upsert_user(
+    session: Session,
+    *,
+    telegram_id: int,
+    username: str | None = None,
+    full_name: str | None = None,
+    role: UserRole | None = None,
+    default_role: UserRole = UserRole.executor,
+) -> User:
+    user = session.scalar(select(User).where(User.telegram_id == telegram_id))
+    if user is None:
+        user = User(
+            telegram_id=telegram_id,
+            username=username,
+            full_name=full_name or str(telegram_id),
+            role=role or default_role,
+        )
+        session.add(user)
+    else:
+        if username is not None:
+            user.username = username
+        if full_name:
+            user.full_name = full_name
+        if role is not None:
+            user.role = role
+    session.flush()
+    return user
+
+
+def get_user_by_telegram_id(session: Session, telegram_id: int) -> User | None:
+    return session.scalar(select(User).where(User.telegram_id == telegram_id))
+
+
+def get_user_by_username(session: Session, username: str) -> User | None:
+    """Резолв @username → User. Username в Telegram регистронезависим."""
+    clean = username.lstrip("@").strip().lower()
+    if not clean:
+        return None
+    return session.scalar(
+        select(User).where(func.lower(User.username) == clean)
+    )
+
+
+def register_team_chat(
+    session: Session,
+    *,
+    chat_id: int,
+    title: str | None,
+    manager_id: int,
+) -> TeamChat:
+    chat = session.scalar(select(TeamChat).where(TeamChat.chat_id == chat_id))
+    if chat is None:
+        chat = TeamChat(chat_id=chat_id, title=title, manager_id=manager_id)
+        session.add(chat)
+    else:
+        if title:
+            chat.title = title
+        chat.manager_id = manager_id
+    session.flush()
+    return chat
+
+
+def get_team_chat(session: Session, chat_id: int) -> TeamChat | None:
+    return session.scalar(select(TeamChat).where(TeamChat.chat_id == chat_id))
+
+
+def create_task(
+    session: Session,
+    *,
+    title: str,
+    manager_id: int,
+    executor_id: int,
+    deadline: datetime,
+    expected_result: str,
+    description: str | None = None,
+    team_chat_id: int | None = None,
+    source_chat_id: int | None = None,
+    source_message_id: int | None = None,
+    source_context: str | None = None,
+) -> Task:
+    task = Task(
+        title=title,
+        description=description,
+        manager_id=manager_id,
+        executor_id=executor_id,
+        team_chat_id=team_chat_id,
+        deadline=deadline,
+        expected_result=expected_result,
+        source_chat_id=source_chat_id,
+        source_message_id=source_message_id,
+        source_context=source_context,
+        status=TaskStatus.in_progress,
+    )
+    session.add(task)
+    session.flush()
+    return task
+
+
+def transition_task(session: Session, task: Task, new_status: TaskStatus) -> Task:
+    if new_status == task.status:
+        return task
+    if new_status not in ALLOWED_TRANSITIONS[task.status]:
+        raise TaskTransitionError(
+            f"Недопустимый переход статуса: {task.status.value} -> {new_status.value}"
+        )
+    task.status = new_status
+    session.flush()
+    return task
+
+
+def add_task_proof(
+    session: Session,
+    *,
+    task_id: int,
+    author_id: int,
+    kind: ProofKind = ProofKind.text,
+    text_content: str | None = None,
+    telegram_file_id: str | None = None,
+    telegram_message_id: int | None = None,
+) -> TaskProof:
+    proof = TaskProof(
+        task_id=task_id,
+        author_id=author_id,
+        kind=kind,
+        text_content=text_content,
+        telegram_file_id=telegram_file_id,
+        telegram_message_id=telegram_message_id,
+    )
+    session.add(proof)
+    session.flush()
+    return proof
+
+
+def record_personal_promise(
+    session: Session,
+    *,
+    manager_id: int,
+    text: str,
+    deadline: datetime | None = None,
+    source_chat_id: int | None = None,
+    source_message_id: int | None = None,
+    source_context: str | None = None,
+) -> PersonalPromise:
+    promise = PersonalPromise(
+        manager_id=manager_id,
+        text=text,
+        deadline=deadline,
+        source_chat_id=source_chat_id,
+        source_message_id=source_message_id,
+        source_context=source_context,
+    )
+    session.add(promise)
+    session.flush()
+    return promise

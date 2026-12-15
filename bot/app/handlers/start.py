@@ -1,0 +1,110 @@
+"""Личка: онбординг /start, выбор роли, /help."""
+from __future__ import annotations
+
+from aiogram import Bot, F, Router
+from aiogram.filters import Command, CommandStart
+from aiogram.types import CallbackQuery, Message
+
+from app.database import session_scope
+from app.keyboards import role_keyboard
+from app.models import User, UserRole
+from app.services import (
+    get_user_by_telegram_id,
+    telegram_full_name,
+    upsert_user,
+)
+from app.ux import send_progress, update_progress
+
+router = Router(name="private_start")
+
+ROLE_TITLES = {
+    UserRole.manager: "Руководитель",
+    UserRole.executor: "Исполнитель",
+}
+
+ONBOARDING_TEXT = (
+    "👋 Привет! Я ИИ-ассистент по поручениям.\n\n"
+    "Выберите свою роль — от неё зависит, какие действия вам доступны:\n"
+    "• 👔 Руководитель — ставит задачи и подтверждает результаты;\n"
+    "• 🛠 Исполнитель — получает задачи и сдаёт результат."
+)
+
+HELP_TEXT = (
+    "📋 Как пользоваться\n\n"
+    "1. Выберите роль командой /start.\n"
+    "2. Добавьте меня в рабочий групповой чат — поручения из переписки я буду "
+    "ловить и присылать вам на подтверждение в личку.\n"
+    "3. Важно: в BotFather отключите Group Privacy (/setprivacy → Disable), "
+    "иначе я не вижу сообщения группы.\n\n"
+    "Команды: /start — профиль и роль, /help — эта справка."
+)
+
+
+def welcome_text(user: User) -> str:
+    role_title = ROLE_TITLES.get(user.role, user.role.value)
+    return (
+        f"✅ Вы в системе, {user.full_name}.\n"
+        f"Ваша роль: {role_title}.\n\n"
+        "Добавьте меня в рабочий чат или пришлите поручение в личку."
+    )
+
+
+@router.message(CommandStart(), F.chat.type == "private")
+async def cmd_start(message: Message, bot: Bot) -> None:
+    tg_user = message.from_user
+    if tg_user is None:
+        return
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, tg_user.id)
+        has_user = user is not None
+        text = welcome_text(user) if user else ONBOARDING_TEXT
+
+    progress = await send_progress(bot, message.chat.id, "⏳ Проверяю профиль...")
+    await update_progress(
+        bot,
+        message.chat.id,
+        progress.message_id,
+        text,
+        reply_markup=None if has_user else role_keyboard(),
+    )
+
+
+@router.callback_query(F.data.startswith("role:"))
+async def choose_role(callback: CallbackQuery, bot: Bot) -> None:
+    if callback.from_user is None or callback.message is None:
+        await callback.answer()
+        return
+    if callback.message.chat.type != "private":
+        await callback.answer("Выбор роли доступен только в личке с ботом.", show_alert=True)
+        return
+
+    raw_role = callback.data.split(":", 1)[1] if callback.data else ""
+    try:
+        role = UserRole(raw_role)
+    except ValueError:
+        await callback.answer("Неизвестная роль.", show_alert=True)
+        return
+
+    with session_scope() as session:
+        user = upsert_user(
+            session,
+            telegram_id=callback.from_user.id,
+            username=callback.from_user.username,
+            full_name=telegram_full_name(callback.from_user),
+            role=role,
+        )
+        text = welcome_text(user)
+
+    await callback.answer(f"Роль сохранена: {ROLE_TITLES[role]}")
+    await update_progress(
+        bot,
+        callback.message.chat.id,
+        callback.message.message_id,
+        text,
+        reply_markup=None,
+    )
+
+
+@router.message(Command("help"), F.chat.type == "private")
+async def cmd_help(message: Message) -> None:
+    await message.answer(HELP_TEXT)

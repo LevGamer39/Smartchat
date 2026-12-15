@@ -1,0 +1,279 @@
+import asyncio
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from app.database import SessionLocal, session_scope
+from app.handlers import group, start
+from app.keyboards import role_keyboard
+from app.middlewares import MemberSyncMiddleware
+from app.models import ProofKind, TaskStatus, User, UserRole
+from app.services import (
+    TaskTransitionError,
+    add_task_proof,
+    create_task,
+    get_team_chat,
+    get_user_by_telegram_id,
+    get_user_by_username,
+    record_personal_promise,
+    register_team_chat,
+    telegram_full_name,
+    transition_task,
+    upsert_user,
+)
+
+DEADLINE = datetime.now(timezone.utc) + timedelta(days=1)
+
+
+def test_task_card_lifecycle_and_related_models(session):
+    manager = upsert_user(
+        session, telegram_id=1, username="Boss", full_name="Иван", role=UserRole.manager
+    )
+    executor = upsert_user(session, telegram_id=2, username="sasha", full_name="Саша")
+    chat = register_team_chat(session, chat_id=-1001, title="Работа", manager_id=manager.id)
+
+    task = create_task(
+        session,
+        title="Прайс",
+        description="Сделать прайс на новые услуги",
+        manager_id=manager.id,
+        executor_id=executor.id,
+        team_chat_id=chat.id,
+        deadline=DEADLINE,
+        expected_result="PDF-прайс со всеми позициями",
+        source_chat_id=-1001,
+        source_message_id=42,
+        source_context="@sasha сделай прайс до завтра 16:00",
+    )
+    assert task.status == TaskStatus.in_progress
+    assert task.manager_id == manager.id
+    assert task.executor_id == executor.id
+    assert task.expected_result == "PDF-прайс со всеми позициями"
+    assert task.submitted_result is None
+
+    proof = add_task_proof(
+        session,
+        task_id=task.id,
+        author_id=executor.id,
+        kind=ProofKind.audio,
+        text_content="Жду доступ к папке",
+        telegram_file_id="voice-file-id",
+        telegram_message_id=77,
+    )
+    assert task.proofs == [proof]
+    assert proof.kind == ProofKind.audio
+
+    transition_task(session, task, TaskStatus.blocked)
+    transition_task(session, task, TaskStatus.pending_acceptance)
+    task.submitted_result = "Прайс.pdf"
+    transition_task(session, task, TaskStatus.done)
+    assert task.status == TaskStatus.done
+
+    with pytest.raises(TaskTransitionError):
+        transition_task(session, task, TaskStatus.in_progress)
+
+    promise = record_personal_promise(
+        session,
+        manager_id=manager.id,
+        text="Сам скину договор завтра",
+        deadline=DEADLINE,
+        source_chat_id=-1001,
+        source_message_id=43,
+        source_context="скину сам завтра",
+    )
+    assert promise.status == "open"
+    assert promise.manager_id == manager.id
+
+
+def test_upsert_preserves_roles_and_resolves_username_case_insensitive(session):
+    manager = upsert_user(
+        session, telegram_id=10, username="Boss", full_name="Иван", role=UserRole.manager
+    )
+    synced = upsert_user(
+        session,
+        telegram_id=10,
+        username="boss",
+        full_name="Иван Петров",
+        default_role=UserRole.executor,
+    )
+    assert synced.id == manager.id
+    assert synced.role == UserRole.manager
+    assert synced.username == "boss"
+    assert synced.full_name == "Иван Петров"
+
+    found = get_user_by_username(session, "@BOSS")
+    assert found is not None and found.telegram_id == 10
+    assert get_user_by_username(session, "@nobody") is None
+
+
+def test_register_team_chat_updates_existing(session):
+    manager = upsert_user(session, telegram_id=1, full_name="Иван", role=UserRole.manager)
+    chat = register_team_chat(session, chat_id=-100, title="Old", manager_id=manager.id)
+    same = register_team_chat(session, chat_id=-100, title="New", manager_id=manager.id)
+    assert same.id == chat.id
+    assert get_team_chat(session, -100).title == "New"
+
+
+def test_telegram_full_name_variants():
+    user = SimpleNamespace(first_name="Анна", last_name="Смирнова", username="anna", id=5)
+    assert telegram_full_name(user) == "Анна Смирнова"
+    no_last = SimpleNamespace(first_name="Анна", last_name=None, username="anna", id=5)
+    assert telegram_full_name(no_last) == "Анна"
+    only_username = SimpleNamespace(first_name="", last_name=None, username="anna", id=5)
+    assert telegram_full_name(only_username) == "anna"
+
+
+class FakeBot:
+    def __init__(self):
+        self.actions = []
+        self.sent = []
+        self.edits = []
+
+    async def send_chat_action(self, chat_id, action):
+        self.actions.append((chat_id, action))
+
+    async def send_message(self, chat_id, text):
+        self.sent.append((chat_id, text))
+        return SimpleNamespace(message_id=100)
+
+    async def edit_message_text(self, **kwargs):
+        self.edits.append(kwargs)
+
+
+def make_tg_user(user_id, username="user", first_name="Имя", last_name=None, is_bot=False):
+    return SimpleNamespace(
+        id=user_id,
+        username=username,
+        first_name=first_name,
+        last_name=last_name,
+        is_bot=is_bot,
+    )
+
+
+def test_start_onboarding_and_role_selection():
+    bot = FakeBot()
+    tg_user = make_tg_user(501, username="boss", first_name="Иван")
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=501, type="private"),
+        from_user=tg_user,
+    )
+    asyncio.run(start.cmd_start(message, bot))
+
+    assert bot.actions and bot.edits
+    edit = bot.edits[-1]
+    assert edit["text"] == start.ONBOARDING_TEXT
+    assert edit["reply_markup"] == role_keyboard()
+    assert get_user_by_telegram_id(SessionLocal(), 501) is None
+
+    callback = SimpleNamespace(
+        from_user=tg_user,
+        message=SimpleNamespace(
+            chat=SimpleNamespace(id=501, type="private"),
+            message_id=100,
+        ),
+        data="role:manager",
+        answer_called=False,
+    )
+
+    async def answer(*args, **kwargs):
+        callback.answer_called = True
+
+    callback.answer = answer
+    asyncio.run(start.choose_role(callback, bot))
+
+    assert callback.answer_called
+    with session_scope() as db:
+        saved = get_user_by_telegram_id(db, 501)
+        assert saved is not None
+        assert saved.role == UserRole.manager
+        assert "Руководитель" in bot.edits[-1]["text"]
+
+
+def test_choose_role_rejects_unknown_role():
+    bot = FakeBot()
+    tg_user = make_tg_user(502)
+    callback = SimpleNamespace(
+        from_user=tg_user,
+        message=SimpleNamespace(
+            chat=SimpleNamespace(id=502, type="private"), message_id=1
+        ),
+        data="role:admin",
+    )
+    answers = []
+
+    async def answer(*args, **kwargs):
+        answers.append(kwargs)
+
+    callback.answer = answer
+    asyncio.run(start.choose_role(callback, bot))
+    assert answers and answers[0].get("show_alert") is True
+    assert not bot.edits
+
+
+def test_group_add_registers_chat_and_manager():
+    inviter = make_tg_user(600, username="Boss", first_name="Иван")
+    event = SimpleNamespace(
+        chat=SimpleNamespace(id=-100500, type="supergroup", title="Команда"),
+        from_user=inviter,
+        new_chat_member=SimpleNamespace(status="administrator"),
+    )
+    asyncio.run(group.on_my_chat_member(event))
+
+    with session_scope() as db:
+        manager = get_user_by_telegram_id(db, 600)
+        assert manager is not None and manager.role == UserRole.manager
+        chat = get_team_chat(db, -100500)
+        assert chat is not None and chat.manager_id == manager.id
+        assert chat.title == "Команда"
+
+
+def test_group_removal_does_not_register_chat():
+    inviter = make_tg_user(601, username="Boss")
+    event = SimpleNamespace(
+        chat=SimpleNamespace(id=-100600, type="group", title="Чат"),
+        from_user=inviter,
+        new_chat_member=SimpleNamespace(status="left"),
+    )
+    asyncio.run(group.on_my_chat_member(event))
+    with session_scope() as db:
+        assert get_team_chat(db, -100600) is None
+
+
+def test_member_sync_middleware_registers_only_known_group_members():
+    handler_calls = []
+
+    async def handler(event, data):
+        handler_calls.append(event)
+
+    mw = MemberSyncMiddleware()
+    member = make_tg_user(700, username="sasha", first_name="Саша")
+
+    unknown_chat_event = SimpleNamespace(
+        chat=SimpleNamespace(id=-200, type="group"), from_user=member
+    )
+    asyncio.run(mw(handler, unknown_chat_event, {}))
+    with session_scope() as db:
+        assert get_user_by_telegram_id(db, 700) is None
+
+    with session_scope() as db:
+        manager = upsert_user(session=db, telegram_id=701, full_name="Босс", role=UserRole.manager)
+        register_team_chat(db, chat_id=-201, title="Команда", manager_id=manager.id)
+
+    known_chat_event = SimpleNamespace(
+        chat=SimpleNamespace(id=-201, type="group"), from_user=member
+    )
+    asyncio.run(mw(handler, known_chat_event, {}))
+    with session_scope() as db:
+        synced = get_user_by_telegram_id(db, 700)
+        assert synced is not None
+        assert synced.role == UserRole.executor
+        assert synced.username == "sasha"
+
+    bot_event = SimpleNamespace(
+        chat=SimpleNamespace(id=-201, type="group"),
+        from_user=make_tg_user(702, username="bot", is_bot=True),
+    )
+    asyncio.run(mw(handler, bot_event, {}))
+    assert len(handler_calls) == 3
+    assert isinstance(member, object)

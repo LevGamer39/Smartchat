@@ -137,22 +137,20 @@ services:
   bot:
     build:
       context: ./bot
-      dockerfile: dockerfile
-      args:
-        # Модель скачивается только при VOICE_ENABLED=true.
-        PRELOAD_WHISPER: ${VOICE_ENABLED:-false}
-        WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      dockerfile: Dockerfile
     image: ghcr.io/levgamer39/timing/bot:latest
     container_name: timing_bot
     restart: unless-stopped
     depends_on:
-      - backend
-      - ollama
+      db:
+        condition: service_healthy
     env_file:
       - .env
     environment:
-      - MAX_BOT_URL=http://backend:8000
-      - OLLAMA_URL=http://ollama:11434
+      DB_HOST: timing_db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-timingdb}
+      OLLAMA_URL: http://ollama:11434
     volumes:
       - ./bot/data:/app/data
     networks:
