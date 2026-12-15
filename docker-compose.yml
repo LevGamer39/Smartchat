@@ -1,0 +1,206 @@
+services:
+  ddns:
+    image: favonia/cloudflare-ddns:1
+    container_name: timing_ddns
+    restart: unless-stopped
+    cap_drop: [all]
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    environment:
+      - CLOUDFLARE_API_TOKEN=${CF_API_TOKEN:?must be set}
+      - DOMAINS=${APP_DOMAIN:?APP_DOMAIN must be set},www.${APP_DOMAIN}
+      - PROXIED=false
+      - IP4_PROVIDER=url:https://api64.ipify.org
+      - IP6_PROVIDER=none
+    networks: [timing_net]
+
+  backend:
+    build: ./backend
+    image: ghcr.io/levgamer39/timing/backend:latest
+    container_name: timing_backend
+    restart: unless-stopped
+    volumes:
+      - ./frontend:/frontend:ro
+      - ./backend-data:/app/data
+    env_file:
+      - .env
+    expose:
+      - "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DB_HOST: timing_db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-timingdb}
+    depends_on:
+      ollama:
+        condition: service_started
+      db:
+        condition: service_healthy
+    networks:
+      - timing_net
+
+  ollama:
+    # По умолчанию — запечённый образ с GHCR (модель уже внутри, ~9 ГБ).
+    # Лёгкий вариант без модели: OLLAMA_IMAGE=ollama/ollama:latest,
+    # тогда модель качает ollama-init при OLLAMA_AUTO_PULL=true.
+    # При переходе на запечённый образ один раз удали volume (пустой volume
+    # прячет модель из образа): docker volume rm timing_ollama_data
+    image: ${OLLAMA_IMAGE:-ghcr.io/levgamer39/timing/ollama:latest}
+    container_name: timing_ollama
+    restart: unless-stopped
+    environment:
+      # -1 — загруженная модель не выгружается из памяти: ответы без ожидания загрузки.
+      OLLAMA_KEEP_ALIVE: "-1"
+      # Один слот генерации: на CPU параллельные ответы вдвое медленнее
+      # каждый. Очередь держит бэкенд (AI_MAX_CONCURRENCY).
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ollama_data:/root/.ollama
+    expose:
+      - "11434"
+    networks:
+      - timing_net
+
+  # Одноразовая задача: тянет модель при OLLAMA_AUTO_PULL=true.
+  # С запечённым образом (OLLAMA_IMAGE с GHCR) ollama list сразу находит
+  # модель и выходит мгновенно; со стоковым — качает с реестра Ollama.
+  ollama-init:
+    image: ${OLLAMA_IMAGE:-ghcr.io/levgamer39/timing/ollama:latest}
+    container_name: timing_ollama_init
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      OLLAMA_AUTO_PULL: ${OLLAMA_AUTO_PULL:-false}
+    entrypoint: >
+      sh -c '
+        if [ "$$OLLAMA_AUTO_PULL" != "true" ]; then
+          echo "[ollama-init] OLLAMA_AUTO_PULL=$$OLLAMA_AUTO_PULL - пропускаю загрузку модели";
+          exit 0;
+        fi;
+        until ollama list >/dev/null 2>&1; do
+          echo "[ollama-init] жду готовности ollama";
+          sleep 2;
+        done;
+        if ollama list | grep -q "$$OLLAMA_MODEL"; then
+          echo "[ollama-init] модель $$OLLAMA_MODEL уже загружена";
+          exit 0;
+        fi;
+        echo "[ollama-init] загружаю $$OLLAMA_MODEL, это надолго";
+        ollama pull "$$OLLAMA_MODEL" && echo "[ollama-init] готово" || {
+          echo "[ollama-init] не удалось загрузить модель" >&2;
+          exit 1;
+        }'
+    depends_on:
+      - ollama
+    networks:
+      - timing_net
+
+  nginx:
+    build: ./nginx
+    image: ghcr.io/levgamer39/timing/nginx:latest
+    container_name: timing_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN must be set}
+      MAILPIT_PANEL_PASSWORD: ${MAILPIT_PANEL_PASSWORD:-demo2024}
+    volumes:
+      - ./nginx/certbot/conf:/etc/letsencrypt
+      - ./nginx/certbot/www:/var/www/certbot
+    depends_on:
+      - backend
+    networks:
+      - timing_net
+
+  certbot:
+    image: certbot/certbot
+    container_name: timing_certbot
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN must be set}
+    volumes:
+      - ./nginx/certbot/conf:/etc/letsencrypt
+      - ./nginx/certbot/www:/var/www/certbot
+    entrypoint: >
+      sh -c "trap exit TERM;
+             while :; do
+               certbot renew --webroot -w /var/www/certbot --quiet;
+               sleep 12h;
+             done"
+    networks:
+      - timing_net
+
+  bot:
+    build:
+      context: ./bot
+      dockerfile: dockerfile
+      args:
+        # Модель скачивается только при VOICE_ENABLED=true.
+        PRELOAD_WHISPER: ${VOICE_ENABLED:-false}
+        WHISPER_MODEL: ${WHISPER_MODEL:-small}
+    image: ghcr.io/levgamer39/timing/bot:latest
+    container_name: timing_bot
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - ollama
+    env_file:
+      - .env
+    environment:
+      - MAX_BOT_URL=http://backend:8000
+      - OLLAMA_URL=http://ollama:11434
+    volumes:
+      - ./bot/data:/app/data
+    networks:
+      - timing_net
+
+  # Перехватчик писем: принимает всё, наружу не отправляет. Бэкенд шлёт сюда,
+  # когда SMTP_HOST=mailpit (значение по умолчанию в .env.example-образцах).
+  # Панель: /mailpit/ на сайте (nginx, basic-auth, пароль — MAILPIT_PANEL_PASSWORD)
+  # или http://127.0.0.1:8025. SMTP — mailpit:1025.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: timing_mailpit
+    restart: unless-stopped
+    environment:
+      - MP_WEBROOT=/mailpit/
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - timing_net
+
+  db:
+    image: postgres:latest
+    container_name: timing_db
+    env_file: ".env"
+    # Только loopback: снаружи БД недоступна, но локальные тесты и psql
+    # могут подключиться к localhost:5432.
+    ports:
+      - 127.0.0.1:5432:5432
+    environment:
+      POSTGRES_DB: ${DB_NAME:-timingdb}
+      POSTGRES_LOG_FILE: /var/log/postgres.log
+      POSTGRES_USER: ${DB_USER:-user}
+      POSTGRES_PASSWORD: ${DB_PASS:?db password must be set}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-user} -d ${DB_NAME:-timingdb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - timing_net
+    volumes:
+      - ./pg_data:/var/lib/postgresql
+
+volumes:
+  ollama_data:
+
+networks:
+  timing_net:
+    driver: bridge
