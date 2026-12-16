@@ -113,6 +113,8 @@ class OllamaLLM:
             ],
             "stream": False,
             "format": "json",
+            # Qwen3 без этого тратит num_predict на reasoning и ломает JSON.
+            "think": False,
             "options": {"temperature": 0.1, "num_predict": num_predict},
         }
         try:
