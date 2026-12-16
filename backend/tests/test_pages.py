@@ -49,9 +49,37 @@ def test_detail_and_bot_pages(client, path):
 
 
 def test_static_assets(client):
-    assert client.get("/css/style.css").status_code == 200
-    assert client.get("/js/data.js").status_code == 200
-    assert client.get("/assets/settings.svg").status_code == 200
+    for path in (
+        "/css/style.css",
+        "/css/account.css",
+        "/js/theme.js",
+        "/js/data.js",
+        "/js/inbox.js",
+        "/js/account.js",
+        "/assets/settings.svg",
+    ):
+        assert client.get(path).status_code == 200, path
+
+
+def test_pages_include_theme_and_account_scripts(client):
+    home = client.get("/home").text
+    for needle in (
+        "/js/theme.js",
+        "/css/account.css",
+        "/js/inbox.js",
+        "/js/account.js",
+        "/js/app.js",
+        'data-panel="alerts"',
+        'data-panel="account"',
+        'id="flyout"',
+    ):
+        assert needle in home, needle
+    assert "/assets/settings.svg" not in home
+
+    login = client.get("/login").text
+    assert "/js/theme.js" in login
+    assert "/css/account.css" in login
+    assert "/js/account.js" not in login
 
 
 def test_unknown_page_serves_404_html(client):

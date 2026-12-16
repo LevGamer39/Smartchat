@@ -38,6 +38,13 @@ class UserOut(BaseModel):
     role_description: str | None = None
 
 
+class ProfileUpdateIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    first_name: str = Field(min_length=1, max_length=255)
+    last_name: str = Field(default="", max_length=255)
+
+
 class TokenOut(BaseModel):
     access_token: str
     token_type: str = "bearer"

@@ -135,6 +135,8 @@ def serialize_user(user: User) -> dict:
         "first_name": user.first_name,
         "last_name": user.last_name,
         "full_name": user.full_name,
+        "email": user.email,
+        "tg_username": user.tg_username,
         "role": user.role.value,
         "role_description": user.role_description,
     }

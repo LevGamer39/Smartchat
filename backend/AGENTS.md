@@ -10,7 +10,7 @@ Browser (frontend/*.html, ES modules без сборки)
    │ fetch /api/*, JWT в Authorization: Bearer
    ▼
 FastAPI (backend/app/main.py)
-   ├── /api/auth/*  — register, login, me
+   ├── /api/auth/*  — register, login, me (GET/PATCH)
    ├── /api/bootstrap — user, projects, team, tasks, updated_at
    ├── /api/tasks   — создание поручения
    ├── /api/tasks/{id}/status — смена статуса/комментарий
@@ -47,6 +47,7 @@ Web использует ту же PostgreSQL, что и бот, но табли
 | POST | `/api/auth/register` | `{login, password, first_name, last_name, role}` → 201 `{access_token, token_type, user}`; 409 занятый логин |
 | POST | `/api/auth/login` | `{login, password}` → `{access_token, token_type, user}`; 401 одинаковый текст |
 | GET | `/api/auth/me` | `UserOut` |
+| PATCH | `/api/auth/me` | `{first_name, last_name?}` → `UserOut` (профиль из меню) |
 | GET | `/api/bootstrap` | `{user, projects, team, tasks, updated_at}` (все данные для любой страницы) |
 | POST | `/api/tasks` | `{name, description?, employee_id?, project_id, deadline?, expected_result?}` → 201 task; 404 неизвестный проект/сотрудник |
 | POST | `/api/tasks/{id}/status` | `{status?, comment?}` → task; 409 недопустимый переход/пустой запрос |
@@ -84,8 +85,20 @@ Web использует ту же PostgreSQL, что и бот, но табли
 - `js/data.js` — API-клиент (`api`, JWT в `localStorage['smartchat.token']`),
   `bootstrap()` → `state`, форматирование дат в `Europe/Kaliningrad`,
   helpers `badge`, `button`, `heading`, `fileLink`, `dueLabel`.
+- `js/theme.js` — тема `light`/`dark` до первой отрисовки, `localStorage['synq.theme']`.
+- `js/inbox.js` — уведомления из `state.tasks` (`block`/`review`/`late`);
+  прочитанное — `localStorage['synq.inbox.v1']`.
+- `js/account.js` — кнопки в шапке (колокол + аватар), выпадающая панель
+  `#flyout` (уведомления, меню профиля), диалоги профиля/расписания/темы;
+  расписание и тема хранятся в браузере (`synq.account.v1`, `synq.theme`),
+  имя профиля сохраняется через `PATCH /api/auth/me`.
 - `js/app.js` — точка входа: `bootstrap()`, рендер `shell(pageSection(), pageContent())`,
-  делегирование кликов/форм, обработка ошибок в `<dialog id="popup">`.
+  делегирование кликов/форм (включая `#task-status` на карточке поручения),
+  обработка ошибок в `<dialog id="popup">`.
+- `css/account.css` — тёмная тема (`:root[data-theme=dark]`), панель `#flyout`,
+  диалоги и контролы статуса; порядок скриптов в HTML:
+  `theme.js` (обычный) → `data.js` → `components.js` → страница → `inbox.js` →
+  `account.js` → `app.js` (defer).
 - Страницы — `js/pages/*.js`, каждая экспортирует в глобал `pageSection()` и
   `pageContent()`; общие таблицы/списки — в `js/components.js`.
 - Навигация: `/home`, `/tasks`, `/mine`, `/review`, `/team`, `/projects`,
@@ -96,7 +109,12 @@ Web использует ту же PostgreSQL, что и бот, но табли
 - Вёрстка адаптивная: >760px десктоп-сайдбар, ≤760px телефонный шелл
   (`isPhone()`); стили не ломать, классы `desktop`/`phone` из макета.
 - Сборка фронта и загрузка файлов не реализованы — формы работают через API.
-- `frontend_raw/` — только исходный макет; правки кабинета вносить в `frontend/`.
+- Карточка поручения `/task/{uuid}` показывает выпадающий выбор следующего
+  статуса (`#task-status`) по матрице `ALLOWED_TRANSITIONS`; значения в
+  `<select>` — raw enum (`in_progress`, `blocked`, `pending_acceptance`,
+  `revision`, `done`), UI-коды маппятся в `detail.js`.
+- `frontend_raw/` и `frontend_raw_edited/` — только исходные макеты; правки
+  кабинета вносить в `frontend/`.
 
 ## 5. Конвенции web-кода
 
@@ -146,4 +164,5 @@ Web использует ту же PostgreSQL, что и бот, но табли
 - [x] Приёмка, возврат на доработку, уточнение, продолжение работы
 - [x] Команда, проекты, настройки, демо-экраны бота на клиенте
 - [x] Демо-сид из макета и тесты backend
+- [x] Тёмная тема, меню профиля/уведомлений, панель настроек, смена статуса из карточки
 - [ ] Загрузка файлов в web, права по ролям, восстановление пароля, привязка Telegram↔web
