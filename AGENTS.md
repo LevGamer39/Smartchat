@@ -25,15 +25,14 @@ SmartChat — набор из двух частей на общей PostgreSQL:
 ## 2. Текущее состояние репозитория
 
 - `bot/` — **основной активный сервис** на `aiogram 3` + `SQLAlchemy` + PostgreSQL.
-- `backend/`, `frontend/` — веб-часть (FastAPI API и статические страницы); код
-  готов, но сервисы сайта временно отключены (закомментированы в
-  `docker-compose.yml`).
+- `backend/`, `frontend/` — веб-часть: FastAPI API и статические страницы,
+  сервис `backend` поднят в `docker-compose.yml`.
 - `frontend_raw/` — исходный макет для сверки; не использовать в рантайме.
-- `nginx/` — reverse proxy и certbot-конфиги (в репозитории лежат приватные ключи
-  сертификатов — не трогать и не коммитить новые секреты); сервисы отключены.
+- `nginx/` — reverse proxy на `backend:8000` (TLS) и конфиги certbot. Сертификаты
+  живут в `nginx/certbot/conf` — приватные ключи не коммитить.
 - `docker-compose.yml` — активные сервисы: `db` (postgres:18), `ollama`,
-  `ollama-init`, `bot`. Сайт (`backend`, `nginx`, `certbot`, `mailpit`, `ddns`)
-  закомментирован.
+  `ollama-init`, `bot`, `backend`, `nginx`, `certbot`. Отключены (закомментированы):
+  `mailpit`, `ddns`.
 - `README.md` — пустой.
 - `.env` — локальные секреты (не коммитить); шаблон — `.env.example`.
 

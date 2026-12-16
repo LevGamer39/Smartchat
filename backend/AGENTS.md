@@ -131,9 +131,12 @@ Web использует ту же PostgreSQL, что и бот, но табли
   `seed_org`.
 - Локальный запуск: `cd backend && SECRET_KEY=... uvicorn app.main:app --port 8000`
   (БД по `DB_*`/`DATABASE_URL` из `.env`), открыть `http://127.0.0.1:8000/register`.
-- Docker: `docker compose up -d db` затем `backend`; образ `python:3.14-slim`
-  (нужен встроенный `uuid.uuid7`), `db` — `postgres:18`. Сейчас сервисы сайта в
-  `docker-compose.yml` закомментированы (временно отключены).
+- Docker: `docker compose up -d --build db backend nginx`; образ backend —
+  `python:3.14-slim` (нужен встроенный `uuid.uuid7`), `db` — `postgres:18`.
+  Наружу сайт отдаёт `nginx` (80/443, TLS) и проксирует на `backend:8000`;
+  сертификаты — volume `nginx/certbot/{conf,www}`, продлевает сервис `certbot`,
+  домен — `APP_DOMAIN` (по умолчанию `localhost` с самоподписанным сертификатом).
+  API остаётся доступен напрямую на `127.0.0.1:8000`.
 
 ## 8. Статус реализации web
 

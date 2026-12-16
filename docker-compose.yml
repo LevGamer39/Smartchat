@@ -87,7 +87,28 @@ services:
     volumes:
       - ./pg_data:/var/lib/postgresql
 
-  # ─── Код сайта: временно отключён ──────────────────────────────────────────
+  backend:
+    build: ./backend
+    container_name: smartchat_backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DB_HOST: smartchat_db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-smartchat}
+    volumes:
+      # app/main.py ищет страницы в ../../frontend, в образе это /frontend.
+      - ./frontend:/frontend:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - smartchat_net
+
+  # ─── mailpit/ddns: временно отключены ──────────────────────────────────────
   #
   # ddns:
   #   image: favonia/cloudflare-ddns:1
@@ -104,66 +125,43 @@ services:
   #     - IP6_PROVIDER=none
   #   networks: [smartchat_net]
   #
-  # backend:
-  #   build: ./backend
-  #   container_name: smartchat_backend
-  #   restart: unless-stopped
-  #   volumes:
-  #     - ./frontend:/frontend:ro
-  #     - ./backend-data:/app/data
-  #   env_file:
-  #     - .env
-  #   expose:
-  #     - "8000"
-  #   ports:
-  #     - "127.0.0.1:8000:8000"
-  #   environment:
-  #     DB_HOST: smartchat_db
-  #     DB_PORT: 5432
-  #     DB_NAME: ${DB_NAME:-smartchat}
-  #   depends_on:
-  #     ollama:
-  #       condition: service_started
-  #     db:
-  #       condition: service_healthy
-  #   networks:
-  #     - smartchat_net
-  #
-  # nginx:
-  #   build: ./nginx
-  #   container_name: smartchat_nginx
-  #   restart: unless-stopped
-  #   ports:
-  #     - "80:80"
-  #     - "443:443"
-  #   environment:
-  #     APP_DOMAIN: ${APP_DOMAIN}
-  #     MAILPIT_PANEL_PASSWORD: ${MAILPIT_PANEL_PASSWORD:-demo2024}
-  #   volumes:
-  #     - ./nginx/certbot/conf:/etc/letsencrypt
-  #     - ./nginx/certbot/www:/var/www/certbot
-  #   depends_on:
-  #     - backend
-  #   networks:
-  #     - smartchat_net
-  #
-  # certbot:
-  #   image: certbot/certbot
-  #   container_name: smartchat_certbot
-  #   environment:
-  #     APP_DOMAIN: ${APP_DOMAIN}
-  #   volumes:
-  #     - ./nginx/certbot/conf:/etc/letsencrypt
-  #     - ./nginx/certbot/www:/var/www/certbot
-  #   entrypoint: >
-  #     sh -c "trap exit TERM;
-  #            while :; do
-  #              certbot renew --webroot -w /var/www/certbot --quiet;
-  #              sleep 12h;
-  #            done"
-  #   networks:
-  #     - smartchat_net
-  #
+  nginx:
+    build: ./nginx
+    container_name: smartchat_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # Без APP_DOMAIN nginx поднимется на localhost с самоподписанным
+      # сертификатом; настоящий ставит certbot для этого же домена.
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+      MAILPIT_PANEL_PASSWORD: ${MAILPIT_PANEL_PASSWORD:-demo2024}
+    volumes:
+      - ./nginx/certbot/conf:/etc/letsencrypt
+      - ./nginx/certbot/www:/var/www/certbot
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - smartchat_net
+
+  certbot:
+    image: certbot/certbot
+    container_name: smartchat_certbot
+    restart: unless-stopped
+    volumes:
+      - ./nginx/certbot/conf:/etc/letsencrypt
+      - ./nginx/certbot/www:/var/www/certbot
+    entrypoint: >
+      sh -c "trap exit TERM;
+             while :; do
+               certbot renew --webroot -w /var/www/certbot --quiet;
+               sleep 12h;
+             done"
+    networks:
+      - smartchat_net
+
   # mailpit:
   #   image: axllent/mailpit:latest
   #   container_name: smartchat_mailpit
