@@ -21,6 +21,8 @@ PAGES = [
     "morning",
     "login",
     "register",
+    "confirm-email",
+    "reset-password",
 ]
 
 

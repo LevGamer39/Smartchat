@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     Column,
     DateTime,
     Enum as SAEnum,
@@ -63,6 +64,7 @@ class User(Base):
     login = Column(String(255), unique=True, nullable=False, index=True)
     email = Column(String(255), unique=True, nullable=True)
     tg_username = Column(String(255), unique=True, nullable=True)
+    telegram_id = Column(BigInteger, unique=True, nullable=True, index=True)
     first_name = Column(String(255), nullable=False)
     last_name = Column(String(255), nullable=False)
     password_hash = Column(String(255), nullable=False)
@@ -83,6 +85,19 @@ class User(Base):
     @property
     def full_name(self) -> str:
         return f"{self.first_name} {self.last_name}".strip()
+
+
+class TelegramLinkCode(Base):
+    """Одноразовый код привязки Telegram, который создаёт бот."""
+
+    __tablename__ = "bot_telegram_link_codes"
+
+    id = uuid_pk()
+    code = Column(String(6), unique=True, nullable=False, index=True)
+    telegram_id = Column(BigInteger, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
 class UserAlias(Base):

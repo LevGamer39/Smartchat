@@ -10,7 +10,7 @@ Browser (frontend/*.html, ES modules без сборки)
    │ fetch /api/*, JWT в Authorization: Bearer
    ▼
 FastAPI (backend/app/main.py)
-   ├── /api/auth/*  — register, login, me (GET/PATCH)
+   ├── /api/auth/*  — register, login, me (GET/PATCH), почта/пароль/Telegram
    ├── /api/bootstrap — user, projects, team, tasks, updated_at
    ├── /api/tasks   — создание поручения
    ├── /api/tasks/{id}/status — смена статуса/комментарий
@@ -29,8 +29,14 @@ FastAPI (backend/app/main.py)
 - `backend/app/security.py` — bcrypt-хеши (passlib), JWT (`python-jose`),
   зависимость `CurrentUser`.
 - `backend/app/services.py` — доменные операции: создание задачи, матрица
-  переходов `ALLOWED_TRANSITIONS`, `ui_status`, сериализаторы, `build_bootstrap`.
-- `backend/app/routers/{auth,data,tasks}.py` — тонкие HTTP-роутеры.
+  переходов `ALLOWED_TRANSITIONS`, `ui_status`, сериализаторы, `build_bootstrap`,
+  смена почты/пароля и привязка Telegram по коду.
+- `backend/app/mail.py` — отправка писем через SMTP (Mailpit) на stdlib `smtplib`.
+- `backend/app/routers/{auth,data,tasks}.py` — тонкие HTTP-роутеры; все auth- и
+  аккаунт-эндпоинты живут в `auth.py`.
+- `backend/app/database.py` — `create_tables()` и идемпотентная `migrate_schema()`
+  (`ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_id` + unique index) для
+  существующих БД.
 - `backend/app/seed.py` — демо-данные макета (`seed_demo`): 5 демо-сотрудников
   с недоступным паролем, команда, 3 проекта, 6 поручений; срабатывает при
   `SEED_DEMO=true`, только если таблица `users` пуста. Руководитель регистрируется
@@ -48,6 +54,11 @@ Web использует ту же PostgreSQL, что и бот, но табли
 | POST | `/api/auth/login` | `{login, password}` → `{access_token, token_type, user}`; 401 одинаковый текст |
 | GET | `/api/auth/me` | `UserOut` |
 | PATCH | `/api/auth/me` | `{first_name, last_name?}` → `UserOut` (профиль из меню) |
+| POST | `/api/auth/email/request` | auth; `{email}` → 202, письмо со ссылкой `/confirm-email?token=...` на указанный адрес (24 часа); 409 почта занята |
+| POST | `/api/auth/email/confirm` | auth; `{token}` → `UserOut`; ставит `email`, если токен того же аккаунта; 403 чужой аккаунт, 400 истёк |
+| POST | `/api/auth/password/request` | auth; `{current_password}` → 202, письмо со ссылкой `/reset-password?token=...` на `user.email` (24 часа); 400 неверный пароль/нет почты |
+| POST | `/api/auth/password/confirm` | без auth; `{token, new_password}` → 200; меняет пароль; 400 истёк/использован |
+| POST | `/api/auth/telegram/link` | auth; `{code}` (6 цифр) → `UserOut`; одноразовый код из `bot_telegram_link_codes`, срок 1 час; 409 Telegram уже привязан к другому |
 | GET | `/api/bootstrap` | `{user, projects, team, tasks, updated_at}` (все данные для любой страницы) |
 | POST | `/api/tasks` | `{name, description?, employee_id?, project_id, deadline?, expected_result?}` → 201 task; 404 неизвестный проект/сотрудник |
 | POST | `/api/tasks/{id}/status` | `{status?, comment?}` → task; 409 недопустимый переход/пустой запрос |
@@ -69,7 +80,8 @@ Web использует ту же PostgreSQL, что и бот, но табли
 
 | Таблица | Поля |
 |---|---|
-| `users` | id UUIDv7, login unique, email, tg_username, first_name, last_name, password_hash, role `user_role` (`manager`/`employee`), team_id FK `teams.id`, role_description, created_at |
+| `users` | id UUIDv7, login unique, email, tg_username, telegram_id BigInt unique nullable, first_name, last_name, password_hash, role `user_role` (`manager`/`employee`), team_id FK `teams.id`, role_description, created_at |
+| `bot_telegram_link_codes` | id UUIDv7, code String(6) unique, telegram_id BigInt, expires_at, used_at nullable, created_at (таблицу пишет бот, web читает и ставит `used_at`; контракт — в `bot/AGENTS.md`) |
 | `teams` | id, name unique |
 | `projects` | id, name unique |
 | `tasks` | id, name, description, author_id/employee_id FK `users.id`, project_id FK `projects.id`, deadline, status `task_status` (`in_progress`/`blocked`/`pending_acceptance`/`revision`/`done`), status_description, revision_comment, expected_result, submitted_result, submitted_file, priority `task_priority` (`low`/`medium`/`high`), created_at, updated_at |
@@ -136,7 +148,8 @@ Web использует ту же PostgreSQL, что и бот, но табли
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | срок жизни токена (по умолчанию 10080) |
 | `DEBUG` | `true` разрешает встроенный dev-секрет и короткий `SECRET_KEY` |
 | `SEED_DEMO` | создавать демо-данные макета на пустой БД (по умолчанию `true`) |
-| `APP_URL` | публичный URL для CORS |
+| `APP_URL` | публичный URL для CORS и ссылок в письмах (по умолчанию `http://127.0.0.1:8000`) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | SMTP для писем (локально/Mailpit: `localhost`, `1025`; в compose — `mailpit:1025`) |
 
 ## 7. Запуск и тесты web
 
@@ -165,4 +178,5 @@ Web использует ту же PostgreSQL, что и бот, но табли
 - [x] Команда, проекты, настройки, демо-экраны бота на клиенте
 - [x] Демо-сид из макета и тесты backend
 - [x] Тёмная тема, меню профиля/уведомлений, панель настроек, смена статуса из карточки
-- [ ] Загрузка файлов в web, права по ролям, восстановление пароля, привязка Telegram↔web
+- [x] Смена/добавление почты по ссылке из письма, смена пароля по ссылке, привязка Telegram по 6-значному коду (web-часть; кнопка «Получить код» в боте — в `bot/AGENTS.md`); уведомления на почту после смены почты (на старый адрес), пароля и привязки Telegram
+- [ ] Загрузка файлов в web, права по ролям

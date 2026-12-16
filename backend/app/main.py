@@ -99,6 +99,8 @@ PAGES.update(
     {
         "login": "html/auth/login.html",
         "register": "html/auth/register.html",
+        "confirm-email": "html/auth/confirm-email.html",
+        "reset-password": "html/auth/reset-password.html",
     }
 )
 DETAIL_PAGES = {

@@ -5,7 +5,7 @@ const accountKey='synq.account.v1'
 const account=()=>({
  name:state.user?.full_name||'Пользователь',
  email:state.user?.email||'',
- telegram:Boolean(state.user?.tg_username),
+ telegram:Boolean(state.user?.telegram_id),
  request:'12:00',summary:'09:00',ahead:'24',
  ...readJSON(accountKey,{})
 })
@@ -90,9 +90,11 @@ function ui(key){
   case 'time':return modal('Чек-ины команды',schedule()+'<button class="btn" data-ui="cancel">Готово</button>')
   case 'request':case 'summary':return edit(key,'Расписание чек-ина',`<p>${key==='request'?'Запрос статуса по будням':'Утренняя сводка'}</p><label>Время по Калининграду<input type="time" required name="value" value="${esc(u[key])}"></label>`)
   case 'ahead':return edit(key,'Чек-ин перед дедлайном',`<label>За сколько часов до срока<input type="number" min="1" max="168" required name="value" value="${esc(u.ahead)}"></label>`)
-  case 'password':return notice('Смена пароля','Самостоятельная смена пароля пока недоступна. Обратитесь к администратору команды.')
-  case 'email':return notice('Смена почты','Текущая почта · '+(u.email||'не указана')+'. Смена почты пока недоступна.')
-  case 'telegram':return notice('Telegram',u.telegram?'Telegram подключён к профилю.':'Привязка Telegram выполняется через бота SmartChat.')
+  case 'password':
+   if(!u.email)return notice('Смена пароля','Сначала добавьте и подтвердите почту в разделе «Почта».')
+   return edit(key,'Смена пароля',`<p>Ссылка для смены пароля придёт на ${esc(u.email)} и будет действовать 24 часа.</p><label>Текущий пароль<input type="password" name="current_password" autocomplete="current-password" required maxlength="72"></label>`,'Отправить ссылку')
+  case 'email':return edit(key,u.email?'Смена почты':'Добавление почты',`<p>${u.email?'Текущая почта · '+esc(u.email):'Почта не указана'}.</p><label>Новая почта<input type="email" name="email" autocomplete="email" required maxlength="255" placeholder="name@example.com"></label>`,'Отправить письмо')
+  case 'telegram':return edit(key,u.telegram?'Смена Telegram':'Подключение Telegram',`<p>Откройте Telegram-бота SmartChat и нажмите кнопку «Получить код». Затем введите 6-значный код из сообщения бота.</p><label>Код из Telegram<input name="code" inputmode="numeric" pattern="\\d{6}" required maxlength="6" autocomplete="one-time-code" placeholder="123456"></label>`,'Подключить')
   case 'logout':return edit(key,'Выйти из аккаунта?','<p>Текущая сессия завершится на этом устройстве.</p>','Выйти')
  }
 }
@@ -127,6 +129,27 @@ popup.addEventListener('submit',async e=>{
    updateTools()
    if(['settings','mine','morning'].includes(route))render()
    notice('Мой профиль','Изменения сохранены.')
+   return
+  }
+  case 'email':{
+   const email=values.email.trim()
+   try{await api('/auth/email/request',{method:'POST',body:{email}})}catch(error){showError(error);return}
+   notice('Письмо отправлено','Ссылка для подтверждения почты отправлена на '+email+'. Она действует 24 часа.')
+   return
+  }
+  case 'password':{
+   try{await api('/auth/password/request',{method:'POST',body:{current_password:values.current_password}})}catch(error){showError(error);return}
+   notice('Письмо отправлено','Ссылка для смены пароля отправлена на '+(state.user?.email||'вашу почту')+'. Она действует 24 часа.')
+   return
+  }
+  case 'telegram':{
+   try{
+    await api('/auth/telegram/link',{method:'POST',body:{code:values.code.trim()}})
+    await bootstrap()
+   }catch(error){showError(error);return}
+   updateTools()
+   if(['settings','mine','morning'].includes(route))render()
+   notice('Telegram','Telegram подключён к профилю.')
    return
   }
   case 'request':case 'summary':case 'ahead':{
