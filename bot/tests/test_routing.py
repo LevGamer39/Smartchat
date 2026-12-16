@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -36,6 +37,7 @@ from app.models import (
     TaskDraft,
     TaskProof,
     TaskStatus,
+    TelegramLinkCode,
     User,
     UserRole,
 )
@@ -224,7 +226,21 @@ def test_private_commands_and_role_selection(env):
     )
 
     asyncio.run(up.send_message(up.private_message(new_user, "/help")))
-    assert any("Как пользоваться" in m.text for m in session.messages_to(new_user))
+    help_msg = next(m for m in session.messages_to(new_user) if "Как пользоваться" in m.text)
+    help_datas = [b.callback_data for row in help_msg.reply_markup.inline_keyboard for b in row]
+    assert "tg_link:code" in help_datas
+
+    asyncio.run(up.send_callback(up.callback(new_user, "tg_link:code")))
+    code_msg = next(
+        m for m in session.messages_to(new_user) if "Код для привязки Telegram" in m.text
+    )
+    assert re.search(r"\b\d{6}\b", code_msg.text)
+    with session_scope() as db:
+        assert db.query(TelegramLinkCode).filter_by(telegram_id=new_user).count() == 1
+
+    asyncio.run(up.send_message(up.private_message(new_user, "Получить код")))
+    with session_scope() as db:
+        assert db.query(TelegramLinkCode).filter_by(telegram_id=new_user).count() == 2
 
     asyncio.run(up.send_message(up.private_message(new_user, "/cancel")))
     assert any(

@@ -6,13 +6,14 @@ import pytest
 
 from app.database import SessionLocal, session_scope
 from app.handlers import group, start
-from app.keyboards import role_keyboard
+from app.keyboards import role_keyboard, telegram_link_keyboard
 from app.middlewares import MemberSyncMiddleware
-from app.models import ProofKind, TaskStatus, User, UserRole
+from app.models import ProofKind, TaskStatus, TelegramLinkCode, User, UserRole
 from app.services import (
     TaskTransitionError,
     add_task_proof,
     create_task,
+    create_telegram_link_code,
     get_team_chat,
     get_user_by_telegram_id,
     get_user_by_username,
@@ -210,6 +211,96 @@ def test_choose_role_rejects_unknown_role():
     asyncio.run(start.choose_role(callback, bot))
     assert answers and answers[0].get("show_alert") is True
     assert not bot.edits
+
+
+def test_create_telegram_link_code_leading_zero_and_ttl(session, monkeypatch):
+    now = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr("app.services.secrets.randbelow", lambda n: 42)
+    link = create_telegram_link_code(session, telegram_id=555, now=now)
+    assert link.code == "000042"
+    assert link.telegram_id == 555
+    assert link.expires_at == now + timedelta(hours=1)
+    assert link.created_at == now
+    assert link.used_at is None
+
+
+def test_create_telegram_link_code_retries_collision(session, monkeypatch):
+    now = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    session.add(
+        TelegramLinkCode(
+            code="000001",
+            telegram_id=1,
+            expires_at=now + timedelta(hours=1),
+        )
+    )
+    session.flush()
+    values = iter([1, 1, 2])
+    monkeypatch.setattr("app.services.secrets.randbelow", lambda n: next(values))
+    link = create_telegram_link_code(session, telegram_id=2, now=now)
+    assert link.code == "000002"
+
+
+def test_telegram_link_code_callback_and_text(monkeypatch):
+    values = iter([7, 8])
+    monkeypatch.setattr("app.services.secrets.randbelow", lambda n: next(values))
+    bot = FakeBot()
+    tg_user = make_tg_user(503)
+    answers = []
+
+    async def answer(*args, **kwargs):
+        answers.append((args, kwargs))
+
+    callback = SimpleNamespace(
+        from_user=tg_user,
+        message=SimpleNamespace(
+            chat=SimpleNamespace(id=503, type="private"), message_id=1
+        ),
+        data="tg_link:code",
+        answer=answer,
+    )
+    asyncio.run(start.on_telegram_link_code(callback, bot))
+
+    assert answers and answers[0][0] == ("Код готов",)
+    chat_id, text = bot.sent[-1]
+    assert chat_id == 503
+    assert "000007" in text and "1 час" in text
+    with session_scope() as db:
+        row = db.query(TelegramLinkCode).filter_by(telegram_id=503).one()
+        assert row.code == "000007" and row.used_at is None
+
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=504, type="private"),
+        from_user=make_tg_user(504),
+    )
+    asyncio.run(start.on_telegram_link_text(message, bot))
+    assert bot.sent[-1][0] == 504
+    assert "000008" in bot.sent[-1][1]
+
+
+def test_telegram_link_code_rejected_in_group():
+    bot = FakeBot()
+    answers = []
+
+    async def answer(*args, **kwargs):
+        answers.append((args, kwargs))
+
+    callback = SimpleNamespace(
+        from_user=make_tg_user(505),
+        message=SimpleNamespace(chat=SimpleNamespace(id=-1001, type="group")),
+        data="tg_link:code",
+        answer=answer,
+    )
+    asyncio.run(start.on_telegram_link_code(callback, bot))
+    assert answers and answers[0][1].get("show_alert") is True
+    assert not bot.sent
+    with session_scope() as db:
+        assert db.query(TelegramLinkCode).count() == 0
+
+
+def test_help_has_telegram_link_button():
+    markup = telegram_link_keyboard()
+    datas = [b.callback_data for row in markup.inline_keyboard for b in row]
+    assert datas == ["tg_link:code"]
 
 
 def test_group_add_registers_chat_and_manager():

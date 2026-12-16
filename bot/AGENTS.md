@@ -30,7 +30,8 @@ Telegram Bot API (long polling, aiogram 3)
         │
         ▼
   PostgreSQL (таблицы bot_users, bot_team_chats, bot_tasks, bot_task_drafts,
-              bot_task_proofs, bot_personal_promises, bot_pending_actions)
+              bot_task_proofs, bot_personal_promises, bot_pending_actions,
+              bot_telegram_link_codes)
 ```
 
 Компоненты:
@@ -51,7 +52,8 @@ Telegram Bot API (long polling, aiogram 3)
   загрузка модели).
 - `bot/app/pipeline.py` — триггеры, буфер контекста с debounce, классификатор,
   извлечение задачи, анти-размытость, черновики и отправка карточек.
-- `bot/app/handlers/start.py` — личка: `/start`, выбор роли, `/help`, `/cancel`.
+- `bot/app/handlers/start.py` — личка: `/start`, выбор роли, `/help`, `/cancel`,
+  кнопка «Получить код» для привязки Telegram↔web.
 - `bot/app/handlers/private.py` — приём текста/forward/voice, уточнения, прогресс.
 - `bot/app/handlers/drafts.py` — инлайн-кнопки подтверждения/редактирования/отмены.
 - `bot/app/handlers/group.py` — `my_chat_member`, триггерный перехват и склейка.
@@ -172,6 +174,19 @@ done ──> ∅
 | created_at | DateTime(tz) | старее 1 часа ожидание игнорируется |
 
 Хранится в БД, поэтому ожидание переживает рестарт бота; на пользователя — одно.
+
+### `bot_telegram_link_codes` (`TelegramLinkCode`) — код привязки Telegram↔web
+| Поле | Тип | Примечание |
+|---|---|---|
+| id | UUIDv7 PK | |
+| code | String(6) unique, index | 6 цифр, ведущие нули сохраняются |
+| telegram_id | BigInteger | `from_user.id` |
+| expires_at | DateTime(tz) | `created_at + 1 час` |
+| used_at | DateTime(tz) nullable | web ставит при успешной привязке |
+| created_at | DateTime(tz) | |
+
+Бот только создаёт коды; одноразовость (`used_at`) и запись `users.telegram_id`
+делает web (`POST /api/auth/telegram/link`). Таблица общая с web-схемой.
 
 ## 4. Роли, онбординг и группы (Этап 1)
 
@@ -358,12 +373,12 @@ confidence (0..1), missing_fields (список строк), clarification_quest
 (рядом — `db`, `ollama`, `ollama-init`, а также web-часть `backend`, `nginx`,
 `certbot`).
 
-## 9. Интеграция Telegram↔web: привязка аккаунта (будущая задача)
+## 9. Интеграция Telegram↔web: привязка аккаунта (реализовано)
 
-Web-часть уже принимает 6-значный код из бота через `POST /api/auth/telegram/link`
-и записывает `users.telegram_id`. Бот должен только создавать одноразовые коды в
-общей таблице `bot_telegram_link_codes` (её создаёт web-схема; модель бота должна
-совпадать по колонкам и типам):
+Web-часть принимает 6-значный код из бота через `POST /api/auth/telegram/link`
+и записывает `users.telegram_id`. Бот создаёт одноразовые коды в общей таблице
+`bot_telegram_link_codes` (ORM-модель `TelegramLinkCode` в `bot/app/models.py`
+совпадает с web-схемой по колонкам и типам):
 
 | Поле | Тип | Примечание |
 |---|---|---|
@@ -378,25 +393,23 @@ Web-часть уже принимает 6-значный код из бота �
 Web при привязке также проверяет, что `telegram_id` не занят другим пользователем
 (`users.telegram_id` unique); коды одноразовые и живут 1 час.
 
-### План и чек-лист для будущего агента
-- [ ] Добавить ORM-модель `TelegramLinkCode` (`__tablename__ = "bot_telegram_link_codes"`)
-      с колонками из таблицы выше; импортировать её в `create_tables()`.
-- [ ] В личке добавить кнопку «Получить код» (inline-кнопка на `/start` и `/help`,
-      callback `tg_link:code`; при необходимости обработать текст «Получить код»).
-- [ ] На нажатие генерировать `secrets.randbelow(10**6):06d`, проверять уникальность
-      среди активных кодов (повтор при коллизии), писать строку с
-      `telegram_id=from_user.id`, `expires_at=utcnow()+1 час`, `used_at=NULL`.
-- [ ] Отправлять пользователю код в личку по-русски с пояснением, что он действует
-      1 час и вводится на сайте в разделе «Telegram».
-- [ ] Работать только в приватном чате; нажатие в группе отклонять через
-      `callback.answer(..., show_alert=True)`. По желанию гасить предыдущие
-      неиспользованные коды этого пользователя.
-- [ ] Покрыть тестами в `bot/tests/`: генерация 6 цифр с ведущими нулями, срок
-      1 час, уникальность, запись в таблицу, отказ в группе, одноразовость со
-      стороны web (после `used_at` код не принимается).
-- [ ] Не писать в таблицу `users`: привязку `users.telegram_id` делает только web.
-      Для будущего сопоставления в сценариях бота читать `users.telegram_id`
-      (read-only).
+### Что сделано в боте
+- `services.create_telegram_link_code(session, telegram_id=..., now=...)` —
+  генерирует `secrets.randbelow(10**6):06d`, повторяет при коллизии с уже
+  существующим кодом, пишет строку со сроком `1 час` и `used_at=None`.
+- `keyboards.telegram_link_keyboard()` — inline-кнопка «🔗 Получить код»
+  (`tg_link:code`); показывается в `/start` (для существующего профиля и после
+  выбора роли) и в `/help`.
+- `handlers/start.py`: callback `tg_link:code` и текст «Получить код» в личке
+  присылают пользователю 6-значный код с пояснением, что он действует 1 час и
+  вводится на сайте в разделе «Telegram». В группе callback отклоняется
+  `show_alert`.
+- Тесты: `test_core.py` (ведущие нули, TTL, повтор при коллизии, callback/текст,
+  отказ в группе), `test_routing.py` (кнопка в `/help`, callback и текст через
+  `Dispatcher`, запись в БД).
+- Не пишет в таблицу `users`: привязку `users.telegram_id` делает только web.
+  Для будущего сопоставления в сценариях бота читать `users.telegram_id`
+  (read-only).
 
 ## 10. Чек-лист разработки бота
 
@@ -446,7 +459,7 @@ Web при привязке также проверяет, что `telegram_id` 
 - [x] Идемпотентный `demo.seed_demo` (4 задачи, 2 обещания, пруф блокера)
 - [x] Имя файла в `submitted_result` + пересылка вложения руководителю
 
-### Этап 6. Привязка Telegram↔web (запланировано)
-- [ ] Кнопка «Получить код» в личке и генерация одноразового 6-значного кода на 1 час
-- [ ] Запись кодов в `bot_telegram_link_codes` по контракту из раздела 9
-- [ ] Тесты генерации/срока/уникальности и приёмки кода web-частью
+### Этап 6. Привязка Telegram↔web (выполнено)
+- [x] Кнопка «Получить код» в личке и генерация одноразового 6-значного кода на 1 час
+- [x] Запись кодов в `bot_telegram_link_codes` по контракту из раздела 9
+- [x] Тесты генерации/срока/уникальности и приёмки кода web-частью

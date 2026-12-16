@@ -6,9 +6,10 @@ from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, Message
 
 from app.database import session_scope
-from app.keyboards import role_keyboard
+from app.keyboards import role_keyboard, telegram_link_keyboard
 from app.models import User, UserRole
 from app.services import (
+    create_telegram_link_code,
     get_user_by_telegram_id,
     telegram_full_name,
     upsert_user,
@@ -65,7 +66,7 @@ async def cmd_start(message: Message, bot: Bot) -> None:
         message.chat.id,
         progress.message_id,
         text,
-        reply_markup=None if has_user else role_keyboard(),
+        reply_markup=telegram_link_keyboard() if has_user else role_keyboard(),
     )
 
 
@@ -101,10 +102,46 @@ async def choose_role(callback: CallbackQuery, bot: Bot) -> None:
         callback.message.chat.id,
         callback.message.message_id,
         text,
-        reply_markup=None,
+        reply_markup=telegram_link_keyboard(),
     )
+
+
+async def _send_link_code(bot: Bot, chat_id: int, telegram_id: int) -> None:
+    with session_scope() as session:
+        link = create_telegram_link_code(session, telegram_id=telegram_id)
+        code = link.code
+    await bot.send_message(
+        chat_id,
+        "🔗 Код для привязки Telegram\n\n"
+        f"{code}\n\n"
+        "Введите его на сайте в разделе «Telegram». "
+        "Код действует 1 час и используется один раз.",
+    )
+
+
+@router.callback_query(F.data == "tg_link:code")
+async def on_telegram_link_code(callback: CallbackQuery, bot: Bot) -> None:
+    if callback.from_user is None or callback.message is None:
+        await callback.answer()
+        return
+    if callback.message.chat.type != "private":
+        await callback.answer(
+            "Получить код можно только в личке с ботом.", show_alert=True
+        )
+        return
+    await callback.answer("Код готов")
+    await _send_link_code(bot, callback.message.chat.id, callback.from_user.id)
+
+
+@router.message(
+    F.chat.type == "private", F.text.regexp(r"(?i)^\s*получить код\s*$")
+)
+async def on_telegram_link_text(message: Message, bot: Bot) -> None:
+    if message.from_user is None:
+        return
+    await _send_link_code(bot, message.chat.id, message.from_user.id)
 
 
 @router.message(Command("help"), F.chat.type == "private")
 async def cmd_help(message: Message) -> None:
-    await message.answer(HELP_TEXT)
+    await message.answer(HELP_TEXT, reply_markup=telegram_link_keyboard())

@@ -50,6 +50,14 @@ def acceptance_keyboard(task_id: UUID) -> InlineKeyboardMarkup:
     )
 
 
+def telegram_link_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🔗 Получить код", callback_data="tg_link:code")],
+        ]
+    )
+
+
 def blocker_alert_keyboard(task_id: UUID) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[

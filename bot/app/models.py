@@ -254,3 +254,16 @@ class PendingAction(Base):
     )
     action = Column(String(32), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class TelegramLinkCode(Base):
+    """Одноразовый код привязки Telegram↔web (создаёт бот, гасит web)."""
+
+    __tablename__ = "bot_telegram_link_codes"
+
+    id = uuid_pk()
+    code = Column(String(6), unique=True, nullable=False, index=True)
+    telegram_id = Column(BigInteger, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)

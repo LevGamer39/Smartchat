@@ -1,6 +1,7 @@
 """Доменные операции бота. Не зависят от Telegram-транспорта."""
 from __future__ import annotations
 
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
@@ -18,6 +19,7 @@ from app.models import (
     TaskProof,
     TaskStatus,
     TeamChat,
+    TelegramLinkCode,
     User,
     UserRole,
 )
@@ -389,3 +391,29 @@ def pop_pending_action(session: Session, user_id: UUID) -> tuple[str, UUID] | No
     if datetime.now(timezone.utc) - created_at > PENDING_ACTION_TTL:
         return None
     return action, task_id
+
+
+TELEGRAM_LINK_CODE_TTL = timedelta(hours=1)
+
+
+def create_telegram_link_code(
+    session: Session, *, telegram_id: int, now: datetime | None = None
+) -> TelegramLinkCode:
+    """Создать одноразовый 6-значный код привязки Telegram на 1 час."""
+    now = now or datetime.now(timezone.utc)
+    for _ in range(20):
+        code = f"{secrets.randbelow(10**6):06d}"
+        exists = session.scalar(
+            select(TelegramLinkCode.id).where(TelegramLinkCode.code == code)
+        )
+        if exists is None:
+            link = TelegramLinkCode(
+                code=code,
+                telegram_id=telegram_id,
+                expires_at=now + TELEGRAM_LINK_CODE_TTL,
+                created_at=now,
+            )
+            session.add(link)
+            session.flush()
+            return link
+    raise RuntimeError("Не удалось сгенерировать уникальный код привязки")
