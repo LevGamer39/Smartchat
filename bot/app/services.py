@@ -311,6 +311,14 @@ def get_tasks_for_checkin(
     )
 
 
+def get_active_tasks(session: Session, manager_id: UUID | None = None) -> list[Task]:
+    """Задачи в работе — для принудительного чек-ина (можно в рамках руководителя)."""
+    query = select(Task).where(Task.status == TaskStatus.in_progress)
+    if manager_id is not None:
+        query = query.where(Task.manager_id == manager_id)
+    return list(session.scalars(query.order_by(Task.deadline)))
+
+
 def get_active_task_for_executor(session: Session, executor_id: UUID) -> Task | None:
     """Самая близкая незакрытая задача исполнителя."""
     return session.scalar(
@@ -334,18 +342,37 @@ def shift_deadline(session: Session, task: Task, *, days: int) -> datetime:
 PENDING_ACTION_TTL = timedelta(hours=1)
 
 
-def set_pending_action(
-    session: Session, *, user_id: UUID, action: str, task_id: UUID
-) -> None:
-    """Запомнить, что ждём ответ на кнопку; одно ожидание на пользователя."""
+def clear_pending_action(session: Session, user_id: UUID) -> None:
     for row in session.scalars(
         select(PendingAction).where(PendingAction.user_id == user_id)
     ):
         session.delete(row)
+    session.flush()
+
+
+def set_pending_action(
+    session: Session, *, user_id: UUID, action: str, task_id: UUID
+) -> None:
+    """Запомнить, что ждём ответ на кнопку; одно ожидание на пользователя."""
+    clear_pending_action(session, user_id)
     session.add(
         PendingAction(user_id=user_id, action=action, task_id=task_id)
     )
     session.flush()
+
+
+def get_pending_action(session: Session, user_id: UUID) -> str | None:
+    """Название ожидаемого действия без сброса; устаревшее ожидание игнорируется."""
+    row = session.scalar(
+        select(PendingAction)
+        .where(PendingAction.user_id == user_id)
+        .order_by(PendingAction.id.desc())
+    )
+    if row is None:
+        return None
+    if datetime.now(timezone.utc) - row.created_at > PENDING_ACTION_TTL:
+        return None
+    return row.action
 
 
 def pop_pending_action(session: Session, user_id: UUID) -> tuple[str, UUID] | None:

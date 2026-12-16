@@ -16,6 +16,9 @@ SmartChat — набор из двух частей на общей PostgreSQL:
   к результату и закрывает петлю «руководитель ↔ исполнитель».
 - **Веб-кабинет** (`backend/` API + `frontend/`) — те же поручения с JWT-входом,
   обзором, приёмкой, доработкой, уточнениями, командами и проектами.
+- **Бот** дополнительно: утренняя сводка в 09:00 и демо-меню `/demo` для жюри
+  (сводка, принудительный чек-ин, перезалив демо-сценария). Данные для Mini App
+  готовятся на стороне бота и БД.
 
 **Текущий скоуп:** ядро бота в личке и групповых чатах (Этапы 1–3) и веб-кабинет
 команды.
@@ -66,6 +69,7 @@ Browser → frontend/ ──▶ backend/ (FastAPI, JWT) ──┘
 | `DB_USER`, `DB_PASS`, `DB_HOST`, `DB_PORT`, `DB_NAME` | подключение к PostgreSQL (по умолчанию БД `smartchat`) |
 | `TELEGRAM_BOT_TOKEN`, `BOT_TIMEZONE` | бот |
 | `OLLAMA_URL`, `OLLAMA_MODEL` | LLM (Ollama) для бота |
+| `WEBAPP_URL`, `MORNING_SUMMARY_HOUR` | Mini App в сводке и час утреннего дайджеста (бот) |
 | `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `DEBUG`, `SEED_DEMO`, `APP_URL` | веб-бэкенд |
 
 ## 5. Правила работы с БД (обязательные)

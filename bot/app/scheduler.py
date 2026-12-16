@@ -7,23 +7,30 @@ from datetime import datetime, timezone
 from aiogram import Bot
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from app import config
+from app import config, summary
 from app.database import session_scope
 from app.keyboards import checkin_keyboard
 from app.models import User
 from app.pipeline import format_deadline, send_user_dm
-from app.services import get_tasks_for_checkin
+from app.services import get_active_tasks, get_tasks_for_checkin
 
 logger = logging.getLogger(__name__)
 
 scheduler = AsyncIOScheduler(timezone=config.BOT_TIMEZONE)
 
 
-async def send_checkins(bot: Bot) -> int:
-    """Пишет исполнителям по задачам, где дедлайн ближе CHECKIN_HOURS."""
+async def send_checkins(
+    bot: Bot, *, force: bool = False, manager_id: UUID | None = None
+) -> int:
+    """Чек-ины исполнителям. force — по активным задачам прямо сейчас."""
     now = datetime.now(timezone.utc)
     with session_scope() as session:
-        tasks = get_tasks_for_checkin(session, now=now, hours=config.CHECKIN_HOURS)
+        if force:
+            tasks = get_active_tasks(session, manager_id)
+        else:
+            tasks = get_tasks_for_checkin(
+                session, now=now, hours=config.CHECKIN_HOURS
+            )
         payload = []
         for task in tasks:
             executor = session.get(User, task.executor_id)
@@ -57,6 +64,7 @@ async def send_checkins(bot: Bot) -> int:
 
 
 def start(bot: Bot) -> None:
+    summary.set_bot(bot)
     scheduler.add_job(
         send_checkins,
         "interval",
@@ -64,6 +72,14 @@ def start(bot: Bot) -> None:
         args=[bot],
         next_run_time=datetime.now(timezone.utc),
         id="checkins",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        summary.broadcast_morning,
+        "cron",
+        hour=config.MORNING_SUMMARY_HOUR,
+        minute=0,
+        id="morning",
         replace_existing=True,
     )
     scheduler.start()

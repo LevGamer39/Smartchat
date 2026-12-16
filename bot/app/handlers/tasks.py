@@ -15,7 +15,7 @@ from app.keyboards import (
     blocker_alert_keyboard,
     checkin_keyboard,
 )
-from app.llm import llm
+from app.llm import LLMError, llm
 from app.models import ProofKind, Task, TaskStatus, User
 from app.services import (
     TaskTransitionError,
@@ -87,9 +87,9 @@ async def _proof_from_message(bot: Bot, message: Message) -> tuple[str, ProofKin
 
     document = message.document
     if document is not None:
-        return "Исполнитель прислал файл", ProofKind.file, document.file_id
+        return document.file_name or "файл", ProofKind.file, document.file_id
     if message.photo:
-        return "Исполнитель прислал фото", ProofKind.photo, message.photo[-1].file_id
+        return "фото", ProofKind.photo, message.photo[-1].file_id
     return None
 
 
@@ -126,24 +126,42 @@ async def submit_result(
     if manager_tg is None:
         return "submitted"
 
-    verdict = await llm.check_acceptance(expected, text)
+    verdict = None
+    if kind in {ProofKind.text, ProofKind.audio}:
+        try:
+            verdict = await llm.check_acceptance(expected, text)
+        except LLMError as exc:
+            logger.warning("Сверка результата недоступна: %s", exc)
     lines = [
         "🟣 Исполнитель сдал результат",
         "",
         f"Задача: {title}",
         f"Прислали: {_short(text, 700)}",
         "",
-        "Сверка: "
-        + ("✓ совпадает" if verdict.matches else "⚠ есть расхождения")
-        + f" ({verdict.confidence:.0%})",
     ]
-    if verdict.summary:
-        lines.append(verdict.summary)
-    if verdict.gaps:
-        lines.append("Чего не хватает: " + "; ".join(verdict.gaps))
+    if verdict is None:
+        lines.append("Сверка не делалась — проверьте результат вручную.")
+    else:
+        lines.append(
+            "Сверка: "
+            + ("✓ совпадает" if verdict.matches else "⚠ есть расхождения")
+            + f" ({verdict.confidence:.0%})"
+        )
+        if verdict.summary:
+            lines.append(verdict.summary)
+        if verdict.gaps:
+            lines.append("Чего не хватает: " + "; ".join(verdict.gaps))
     await pipeline.send_user_dm(
         bot, manager_tg, "\n".join(lines), acceptance_keyboard(task_id)
     )
+    if file_id:
+        try:
+            if kind == ProofKind.photo:
+                await bot.send_photo(manager_tg, file_id)
+            else:
+                await bot.send_document(manager_tg, file_id)
+        except TelegramAPIError as exc:
+            logger.warning("Не смог переслать вложение: %s", exc)
     return "submitted"
 
 
@@ -193,8 +211,11 @@ async def mark_blocked(
         if file_id:
             try:
                 await bot.send_voice(manager_tg, file_id)
-            except TelegramAPIError as exc:
-                logger.warning("Не смог переслать аудио-пруф: %s", exc)
+            except TelegramAPIError:
+                try:
+                    await bot.send_audio(manager_tg, file_id)
+                except TelegramAPIError as exc:
+                    logger.warning("Не смог переслать аудио-пруф: %s", exc)
     return "blocked"
 
 
@@ -254,8 +275,17 @@ async def on_executor_message(message: Message, bot: Bot, user_id: UUID) -> None
         await pipeline.send_user_dm(bot, message.chat.id, add_note)
         return
 
-    verdict = await llm.detect_blocker(text)
-    if verdict.has_blocker and verdict.confidence >= BLOCKER_MIN_CONFIDENCE:
+    try:
+        verdict = await llm.detect_blocker(text)
+    except LLMError as exc:
+        logger.warning("Детектор блокеров недоступен: %s", exc)
+        verdict = None
+
+    if (
+        verdict is not None
+        and verdict.has_blocker
+        and verdict.confidence >= BLOCKER_MIN_CONFIDENCE
+    ):
         await mark_blocked(
             bot,
             task_id=task_id,
@@ -438,6 +468,20 @@ async def on_task_button(callback: CallbackQuery, bot: Bot) -> None:
             )
 
 
+@router.callback_query(F.data == "summary:checkin")
+async def on_summary_checkin(callback: CallbackQuery, bot: Bot) -> None:
+    """Кнопка «Запустить чек-ин» из утренней сводки: принудительно по всем."""
+    from app import scheduler
+
+    await callback.answer("Запускаю чек-ины")
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, callback.from_user.id)
+        manager_id = user.id if user else None
+    sent = await scheduler.send_checkins(bot, force=True, manager_id=manager_id)
+    if callback.message is not None:
+        await pipeline.send_user_dm(
+            bot, callback.message.chat.id, f"🎙 Отправил чек-инов: {sent}"
+        )
 @router.callback_query(F.data.startswith("mg:"))
 async def on_manager_alert(callback: CallbackQuery, bot: Bot) -> None:
     if callback.from_user is None:
@@ -474,6 +518,12 @@ async def on_manager_alert(callback: CallbackQuery, bot: Bot) -> None:
                 session, user_id=user.id, action=action, task_id=task_id
             )
             await callback.answer("Жду текст")
+        elif action == "resolve":
+            if task.status != TaskStatus.blocked:
+                await callback.answer("Задача не в блокере.", show_alert=True)
+                return
+            transition_task(session, task, TaskStatus.in_progress)
+            await callback.answer("Блокер снят")
         else:
             await callback.answer("Неизвестное действие.", show_alert=True)
             return
@@ -486,6 +536,16 @@ async def on_manager_alert(callback: CallbackQuery, bot: Bot) -> None:
                 executor_tg,
                 f"📅 По задаче «{title}» новый дедлайн: {deadline_text}.",
                 reply_markup=checkin_keyboard(task_id),
+            )
+        return
+
+    if action == "resolve":
+        await _edit(bot, callback, f"🛠 Блокер снят: {title}")
+        if executor_tg is not None:
+            await pipeline.send_user_dm(
+                bot,
+                executor_tg,
+                f"🛠 Руководитель снял блокер по задаче «{title}». Продолжайте.",
             )
         return
 

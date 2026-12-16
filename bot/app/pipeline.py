@@ -5,7 +5,7 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from time import monotonic
 from typing import Any, Awaitable, Callable
 from uuid import UUID
@@ -156,15 +156,58 @@ def now_iso() -> str:
     return datetime.now(ZoneInfo(config.BOT_TIMEZONE)).isoformat(timespec="seconds")
 
 
-def parse_deadline(value: str | None) -> datetime | None:
+_RELATIVE_DAYS = (
+    ("послезавтра", 2),
+    ("завтра", 1),
+    ("сегодня", 0),
+)
+_WEEKDAYS = (
+    ("понедельник", 0),
+    ("вторник", 1),
+    ("среду", 2),
+    ("среде", 2),
+    ("среды", 2),
+    ("четверг", 3),
+    ("пятниц", 4),
+    ("суббот", 5),
+    ("воскресень", 6),
+)
+
+
+def _with_date(parsed: datetime, target: date) -> datetime:
+    tz = ZoneInfo(config.BOT_TIMEZONE)
+    local = parsed.astimezone(tz)
+    return datetime.combine(target, local.time(), tzinfo=tz)
+
+
+def parse_deadline(value: str | None, text: str | None = None) -> datetime | None:
+    """Разобрать ISO-срок; относительные даты из текста («завтра», «до пятницы»)
+    qwen3:1.7b считает неверно, поэтому день поправляем по тексту."""
     if not value:
         return None
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+    tz = ZoneInfo(config.BOT_TIMEZONE)
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=ZoneInfo(config.BOT_TIMEZONE))
+        parsed = parsed.replace(tzinfo=tz)
+    if not text:
+        return parsed
+    today = datetime.now(tz).date()
+    local_date = parsed.astimezone(tz).date()
+    low = text.lower()
+    for word, offset in _RELATIVE_DAYS:
+        if word in low:
+            target = today + timedelta(days=offset)
+            return _with_date(parsed, target) if local_date != target else parsed
+    for stem, weekday in _WEEKDAYS:
+        if re.search(rf"(?iu)\b{stem}", low):
+            delta = (weekday - today.weekday()) % 7
+            target = today + timedelta(days=delta)
+            if local_date < today or local_date.weekday() != weekday:
+                return _with_date(parsed, target)
+            return parsed
     return parsed
 
 
@@ -337,7 +380,7 @@ async def _draft_from_extraction(
 ) -> str:
     with session_scope() as session:
         executor = _resolve_executor(session, extraction, text)
-        deadline = parse_deadline(extraction.deadline_iso)
+        deadline = parse_deadline(extraction.deadline_iso, text)
         expected = extraction.expected_result
         missing = _missing_fields(executor, deadline, expected)
         question = _clarification_text(missing, extraction) if missing else None
@@ -408,7 +451,7 @@ async def process_text(
     classification = await llm.classify(clean, context)
     if classification.is_promise:
         extraction = await llm.extract(clean, context, now_iso())
-        deadline = parse_deadline(extraction.deadline_iso)
+        deadline = parse_deadline(extraction.deadline_iso, clean)
         with session_scope() as session:
             record_personal_promise(
                 session,
@@ -466,7 +509,7 @@ async def apply_clarification(bot: Bot, draft_id: UUID, text: str) -> str:
         executor = _resolve_executor(session, extraction, context)
         if executor is None and draft.executor_id:
             executor = session.get(User, draft.executor_id)
-        deadline = parse_deadline(extraction.deadline_iso) or draft.deadline
+        deadline = parse_deadline(extraction.deadline_iso, context) or draft.deadline
         expected = extraction.expected_result or draft.expected_result
         title = extraction.title or draft.title or _title_from(text)
         description = extraction.description or draft.description

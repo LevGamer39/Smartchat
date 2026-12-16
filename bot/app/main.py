@@ -10,7 +10,7 @@ from aiogram.types import BotCommand
 from app import config, pipeline
 from app import scheduler as task_scheduler
 from app.database import create_tables
-from app.handlers import drafts, group, private, start, tasks
+from app.handlers import demo, drafts, group, private, start, tasks
 from app.middlewares import MemberSyncMiddleware
 
 COMMANDS = [
@@ -24,6 +24,7 @@ def build_dispatcher() -> Dispatcher:
     dp = Dispatcher()
     dp.message.outer_middleware(MemberSyncMiddleware())
     dp.include_router(start.router)
+    dp.include_router(demo.router)
     dp.include_router(private.router)
     dp.include_router(drafts.router)
     dp.include_router(tasks.router)

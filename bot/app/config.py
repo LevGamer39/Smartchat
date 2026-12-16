@@ -64,6 +64,10 @@ OLLAMA_MODEL = _str("OLLAMA_MODEL", "qwen3:1.7b-q8_0")
 CHECKIN_HOURS = _int("CHECKIN_HOURS", 24)
 SCHEDULER_INTERVAL_SECONDS = _int("SCHEDULER_INTERVAL_SECONDS", 300)
 
+# Этап 4: Mini App для кнопки «Фокус-панель» (пусто — кнопки нет).
+WEBAPP_URL = _str("WEBAPP_URL")
+MORNING_SUMMARY_HOUR = _int("MORNING_SUMMARY_HOUR", 9)
+
 
 def build_database_url() -> str:
     if DATABASE_URL:

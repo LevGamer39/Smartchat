@@ -453,3 +453,76 @@ def test_group_handler_only_buffers_triggered_messages(monkeypatch):
     asyncio.run(group.on_group_message(triggered, bot))
     assert scheduled
     assert pipeline.buffer.is_active((-1001, author.id))
+
+
+def test_parse_deadline_fixes_relative_days_from_text():
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    from app import config
+
+    tz = ZoneInfo(config.BOT_TIMEZONE)
+    today = datetime.now(tz).date()
+    tomorrow = today + timedelta(days=1)
+    after_tomorrow = today + timedelta(days=2)
+
+    parsed = pipeline.parse_deadline(
+        f"{today.isoformat()}T16:00:00+03:00", "Саша, сделай прайс до завтра 16:00"
+    )
+    assert parsed.date() == tomorrow
+    assert parsed.astimezone(tz).strftime("%H:%M") == "16:00"
+
+    parsed = pipeline.parse_deadline(
+        f"{after_tomorrow.isoformat()}T18:00:00+03:00", "сделай сегодня до 18:00"
+    )
+    assert parsed.date() == today
+
+    parsed = pipeline.parse_deadline(
+        f"{(today - timedelta(days=1)).isoformat()}T12:00:00+03:00",
+        "сделай послезавтра",
+    )
+    assert parsed.date() == after_tomorrow
+
+    friday = today + timedelta(days=(4 - today.weekday()) % 7)
+    parsed = pipeline.parse_deadline("2026-05-15T23:59:00+03:00", "доставь до пятницы")
+    assert parsed.date() == friday
+    assert parsed.astimezone(tz).strftime("%H:%M") == "23:59"
+
+    unchanged = pipeline.parse_deadline(
+        f"{tomorrow.isoformat()}T16:00:00+03:00", "сделай до 16:00"
+    )
+    assert unchanged.date() == tomorrow
+
+
+def test_pipeline_corrects_llm_past_deadline(monkeypatch):
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    from app import config
+
+    manager_id, manager_tg, _, team_chat_id = seed_group()
+    tz = ZoneInfo(config.BOT_TIMEZONE)
+    today = datetime.now(tz).date()
+    wrong = f"{(today - timedelta(days=2)).isoformat()}T16:00:00+03:00"
+    fake = FakeLLM(
+        Classification(is_task=True, is_promise=False, confidence=0.9),
+        [complete_extraction(deadline_iso=wrong)],
+    )
+    monkeypatch.setattr(pipeline, "llm", fake)
+    result = asyncio.run(
+        pipeline.process_text(
+            FakeBot(),
+            manager_id=manager_id,
+            text="Саша @sasha, сделай прайс до завтра 16:00",
+            source_chat_id=manager_tg,
+            source_message_id=99,
+            private=True,
+        )
+    )
+    assert result == "preview"
+    with session_scope() as db:
+        draft = db.query(pipeline.TaskDraft).one()
+        local = draft.deadline.astimezone(tz)
+        assert local.date() == today + timedelta(days=1)
+        assert local.strftime("%H:%M") == "16:00"
+        assert draft.team_chat_id is None

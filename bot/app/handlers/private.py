@@ -14,8 +14,11 @@ from app.database import session_scope
 from app.handlers import tasks
 from app.models import DraftStatus, UserRole
 from app.services import (
+    clear_pending_action,
     get_active_draft_for_manager,
+    get_active_task_for_executor,
     get_open_draft_for_manager,
+    get_pending_action,
     get_user_by_telegram_id,
 )
 from app.stt import transcribe_voice
@@ -135,6 +138,7 @@ async def cmd_cancel(message: Message) -> None:
         if user is None:
             await message.answer("Сначала нажмите /start.")
             return
+        clear_pending_action(session, user.id)
         draft = get_active_draft_for_manager(session, user.id)
         if draft is None:
             await message.answer("Нет активного черновика.")
@@ -157,6 +161,8 @@ async def on_private_message(message: Message, bot: Bot) -> None:
             return
         user_id = user.id
         role = user.role
+        owns_task = get_active_task_for_executor(session, user.id) is not None
+        pending_action = get_pending_action(session, user.id)
         draft = (
             get_open_draft_for_manager(session, user.id)
             if role == UserRole.manager
@@ -164,7 +170,13 @@ async def on_private_message(message: Message, bot: Bot) -> None:
         )
         draft_id = draft.id if draft else None
 
-    if role != UserRole.manager:
+    # Руководитель, которому назначена активная задача, отвечает как исполнитель,
+    # если ждёт сдачи/блокера по ней (кнопки task:*), а не mg:*.
+    if role != UserRole.manager or (
+        owns_task
+        and draft_id is None
+        and (pending_action is None or pending_action in {"submit", "blocker"})
+    ):
         await tasks.on_executor_message(message, bot, user_id)
         return
 

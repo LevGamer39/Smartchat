@@ -54,17 +54,24 @@ class AcceptanceCheck:
 
 CLASSIFIER_PROMPT = """Ты — классификатор рабочих сообщений в Telegram.
 Верни строго JSON: {"is_task": bool, "is_promise": bool, "confidence": 0..1, "reason": str}.
-is_task — поручение сотруднику (кому-то сделать работу к сроку).
-is_promise — обещание самого автора сообщения сделать что-то самому.
-Бытовая болтовня со словом «задача» — is_task=false."""
+is_task — поручение ДРУГОМУ сотруднику сделать работу к сроку: обращение к @username или по имени сотрудника, «сделай», «подготовь», «скинь», «проверь».
+is_promise — обязательство самого автора сделать что-то самому: глаголы 1-го лица («я сделаю», «согласую», «перезвоню», «отправлю», «скину сам») или «напомни мне».
+Если автор говорит о своих действиях от первого лица — is_promise=true, is_task=false, даже если указан срок («до 14:00»).
+Сообщения не про работу (болтовня, приветствия) — is_task=false, is_promise=false.
+Примеры:
+«Согласую бюджет с партнёром до 14:00» → {"is_task": false, "is_promise": true}
+«Я сам перезвоню Олегу» → {"is_task": false, "is_promise": true}
+«Саша @sasha, подготовь прайс до завтра» → {"is_task": true, "is_promise": false}
+«Привет, как дела?» → {"is_task": false, "is_promise": false}"""
 
 EXTRACTOR_PROMPT = """Ты — ассистент руководителя. Извлеки поручение из текста и контекста.
 Верни строго JSON с полями:
-title, description, executor_username (без @ или null),
-deadline_iso (ISO 8601 или null), expected_result (критерий приёмки или null),
+title, description, executor_username (только @username из текста без @, не имя; иначе null),
+deadline_iso (ISO 8601 со смещением {timezone} или null), expected_result (критерий приёмки или null),
 promise_text (если это личное обещание руководителя, иначе null),
 confidence (0..1), missing_fields (список строк), clarification_question (строка или null).
 Не выдумывай срок и исполнителя. Если непонятно — перечисли в missing_fields.
+Относительные сроки («сегодня», «завтра», «до пятницы») считай от {now_iso}, дедлайн всегда в будущем.
 Текущее время: {now_iso}. Часовой пояс: {timezone}."""
 
 BLOCKER_PROMPT = """Определи, есть ли в ответе исполнителя признаки простоя/блокера

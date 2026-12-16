@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 from app import scheduler as task_scheduler
 from app.database import session_scope
-from app.handlers import tasks
-from app.llm import AcceptanceCheck, BlockerVerdict
+from app.handlers import private, tasks
+from app.llm import AcceptanceCheck, BlockerVerdict, LLMError
 from app.models import PendingAction, Task, TaskProof, TaskStatus, UserRole
 from app.services import (
     create_task,
@@ -34,6 +34,12 @@ class FakeBot:
 
     async def send_voice(self, chat_id, voice):
         self.voices.append((chat_id, voice))
+
+    async def send_photo(self, chat_id, photo):
+        self.voices.append((chat_id, photo))
+
+    async def send_document(self, chat_id, document):
+        self.voices.append((chat_id, document))
 
     async def send_chat_action(self, chat_id, action):
         return None
@@ -247,3 +253,67 @@ def test_remind_participant_from_blocker_alert(monkeypatch):
     message = next(m for m in bot.sent if m.chat_id == 3003)
     assert "Напоминание" in message.text
     assert "@petya" not in message.text
+
+
+def test_submit_survives_llm_failure(monkeypatch):
+    class BrokenLLM:
+        async def check_acceptance(self, expected, submitted):
+            raise LLMError("Ollama недоступна")
+
+    monkeypatch.setattr(tasks, "llm", BrokenLLM())
+    _, manager_tg, executor_id, executor_tg, task_id = seed_task()
+    bot = FakeBot()
+    with session_scope() as db:
+        set_pending_action(db, user_id=executor_id, action="submit", task_id=task_id)
+
+    asyncio.run(
+        tasks.on_executor_message(private_message(executor_tg, "Результат готов"), bot, executor_id)
+    )
+
+    with session_scope() as db:
+        assert db.get(Task, task_id).status == TaskStatus.pending_acceptance
+    card = next(m for m in bot.sent if m.chat_id == manager_tg)
+    assert "Сверка не делалась" in card.text
+
+
+def test_file_submission_forwards_attachment(monkeypatch):
+    monkeypatch.setattr(tasks, "llm", FakeLLM())
+    _, manager_tg, executor_id, executor_tg, task_id = seed_task()
+    bot = FakeBot()
+    with session_scope() as db:
+        set_pending_action(db, user_id=executor_id, action="submit", task_id=task_id)
+
+    message = private_message(executor_tg, None)
+    message.document = SimpleNamespace(file_id="doc-1", file_name="wb_card_v2.fig")
+    asyncio.run(tasks.on_executor_message(message, bot, executor_id))
+
+    with session_scope() as db:
+        task = db.get(Task, task_id)
+        assert task.status == TaskStatus.pending_acceptance
+        assert task.submitted_result == "wb_card_v2.fig"
+        assert db.query(TaskProof).one().telegram_file_id == "doc-1"
+    card = next(m for m in bot.sent if m.chat_id == manager_tg)
+    assert "Сверка не делалась" in card.text
+    assert (manager_tg, "doc-1") in bot.voices
+
+
+def test_cancel_clears_pending_action():
+    manager_id, manager_tg, _, _, task_id = seed_task()
+    with session_scope() as db:
+        set_pending_action(db, user_id=manager_id, action="message", task_id=task_id)
+
+    answers = []
+
+    async def answer(*args, **kwargs):
+        answers.append(args)
+
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=manager_tg, type="private"),
+        from_user=SimpleNamespace(id=manager_tg, is_bot=False),
+        answer=answer,
+    )
+    asyncio.run(private.cmd_cancel(message))
+
+    assert answers
+    with session_scope() as db:
+        assert db.query(PendingAction).count() == 0
