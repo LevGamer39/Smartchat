@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Уточнить у Марии · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/components.js"></script>
+  <script defer src="/js/pages/comment.js"></script>
+  <script defer src="/js/app.js"></script>
+</head>
+<body>
+<div id="app">
+<div class="desktop  ">
+<header><time data-clock="short"></time>
+<nav><a href="/home" >Обзор</a><a href="/tasks" aria-current="page">Поручения</a><a href="/mine" >Мои задачи</a><a href="/review" >Приёмка</a><a href="/team" >Команда</a><a href="/projects" >Проекты</a>
+</nav>
+<div class="tools">
+ <a href="/morning" aria-label="Утренняя сводка. Уведомления: 3"><img src="/assets/bell.png" alt=""><sup class="notification-count">3</sup></a>
+ <a href="/settings" aria-label="Настройки"><img src="/assets/settings.svg" alt=""></a>
+ <a href="/mine" aria-label="Мои задачи">АБ</a>
+</div>
+</header>
+<main>
+<div class="heading">
+<div>
+<h1>Уточнить у Марии</h1><p>Подготовить смету · Север</p>
+</div>
+</div>
+<form class="comment" id="clarify">
+<div>
+<label>Сообщение<textarea required maxlength="1500" name="comment">Во сколько поставщик сможет подтвердить цены?</textarea>
+</label>
+ <div class="actions"><button class="btn blue">Отправить</button><button type="button" class="btn " data-go="task/estimate">Отмена</button>
+</div>
+</div>
+</form>
+</main>
+</div>
+</div>
+<dialog id="popup"></dialog>
+</body>
+</html>

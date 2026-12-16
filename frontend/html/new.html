@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Новое поручение · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/components.js"></script>
+  <script defer src="/js/pages/new.js"></script>
+  <script defer src="/js/app.js"></script>
+</head>
+<body>
+<div id="app">
+<div class="desktop  ">
+<header><time data-clock="short"></time>
+<nav><a href="/home" >Обзор</a><a href="/tasks" aria-current="page">Поручения</a><a href="/mine" >Мои задачи</a><a href="/review" >Приёмка</a><a href="/team" >Команда</a><a href="/projects" >Проекты</a>
+</nav>
+<div class="tools">
+ <a href="/morning" aria-label="Утренняя сводка. Уведомления: 3"><img src="/assets/bell.png" alt=""><sup class="notification-count">3</sup></a>
+ <a href="/settings" aria-label="Настройки"><img src="/assets/settings.svg" alt=""></a>
+ <a href="/mine" aria-label="Мои задачи">АБ</a>
+</div>
+</header>
+<main>
+<div class="heading">
+<div>
+<h1>Новое поручение</h1><p>Добавьте задачу команде</p>
+</div>
+</div>
+<form id="create">
+<label>Название<input required maxlength="120" name="title" value="Обновить прайс по новым позициям">
+</label>
+<label>Исполнитель<select name="owner"><option >Мария Орлова</option><option >Илья Волков</option><option >Анна Белова</option><option >Алексей Смирнов</option><option selected>Александр К.</option></select>
+</label>
+<label>Проект<select name="project"><option selected>Север</option><option >Маяк</option><option >Гранит</option></select>
+</label>
+<label>Срок<input required maxlength="120" name="due" value="16 дек. · 16:00">
+</label>
+<label>Ожидаемый результат<input required maxlength="120" name="result" value="Таблица с закупочными ценами">
+</label>
+<div class="actions"><button class="btn blue">Создать поручение</button><button type="button" class="btn " data-go="tasks">Отмена</button>
+</div>
+</form>
+</main>
+</div>
+</div>
+<dialog id="popup"></dialog>
+</body>
+</html>

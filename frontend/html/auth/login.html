@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Вход · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/auth.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/pages/auth.js"></script>
+</head>
+<body>
+<main class="auth">
+  <h1>Вход</h1>
+  <p>Договорённости команды в одном месте</p>
+  <form id="login-form" data-action="/auth/login" novalidate>
+    <label>Логин<input required name="login" autocomplete="username" maxlength="64" placeholder="Ваш логин"></label>
+    <label>Пароль<input required type="password" name="password" autocomplete="current-password" maxlength="72" placeholder="Пароль"></label>
+    <p class="error" role="alert"></p>
+    <button class="btn blue">Войти</button>
+  </form>
+  <p class="switch">Нет аккаунта? <a href="/register">Зарегистрироваться</a></p>
+</main>
+</body>
+</html>

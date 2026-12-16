@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Регистрация · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/auth.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/pages/auth.js"></script>
+</head>
+<body>
+<main class="auth">
+  <h1>Регистрация</h1>
+  <p>Создайте аккаунт, чтобы вести поручения команды</p>
+  <form id="register-form" data-action="/auth/register" novalidate>
+    <label>Логин<input required name="login" autocomplete="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9_.\-]+" placeholder="Латиница, цифры, _ . -"></label>
+    <label>Имя<input required name="first_name" autocomplete="given-name" maxlength="255" placeholder="Иван"></label>
+    <label>Фамилия<input required name="last_name" autocomplete="family-name" maxlength="255" placeholder="Петров"></label>
+    <label>Роль<select name="role"><option value="manager">Руководитель</option><option value="employee">Сотрудник</option></select></label>
+    <label>Пароль<input required type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" placeholder="Не короче 8 символов"></label>
+    <label>Повторите пароль<input required type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="72" placeholder="Ещё раз"></label>
+    <p class="error" role="alert"></p>
+    <button class="btn blue">Зарегистрироваться</button>
+  </form>
+  <p class="switch">Уже есть аккаунт? <a href="/login">Войти</a></p>
+</main>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Поручения · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/components.js"></script>
+  <script defer src="/js/pages/tasks.js"></script>
+  <script defer src="/js/app.js"></script>
+</head>
+<body>
+<div id="app">
+<div class="desktop  ">
+<header><time data-clock="short"></time>
+<nav><a href="/home" >Обзор</a><a href="/tasks" aria-current="page">Поручения</a><a href="/mine" >Мои задачи</a><a href="/review" >Приёмка</a><a href="/team" >Команда</a><a href="/projects" >Проекты</a>
+</nav>
+<div class="tools">
+ <a href="/morning" aria-label="Утренняя сводка. Уведомления: 3"><img src="/assets/bell.png" alt=""><sup class="notification-count">3</sup></a>
+ <a href="/settings" aria-label="Настройки"><img src="/assets/settings.svg" alt=""></a>
+ <a href="/mine" aria-label="Мои задачи">АБ</a>
+</div>
+</header>
+<main>
+<div class="heading">
+<div>
+<h1>Поручения</h1><p>Все поручения команды</p>
+</div><button type="button" class="btn blue create" data-go="new">Новое поручение</button>
+</div>
+<form id="search" class="actions">
+ <input type="search" name="query" aria-label="Поиск по названию" placeholder="Поиск по названию" value="">
+ <button type="button" class="btn " data-go="choose">Все проекты &nbsp;▾</button>
+</form>
+<div class="filters"><button data-filter="all" aria-pressed="true">Все</button><button data-filter="block" aria-pressed="false">Блокеры</button><button data-filter="review" aria-pressed="false">На приёмке</button><button data-filter="late" aria-pressed="false">Просрочено</button>
+</div>
+<section id="results">
+<div class="table tasks">
+<table><thead>
+<tr><th>Поручение</th><th>Проект</th><th>Исполнитель</th><th>Срок</th><th>Статус</th>
+</tr></thead>
+<tbody>
+ <tr data-go="task/estimate"><td><a href="/task/estimate">Подготовить смету<small>Мария ждёт цены от поставщика</small></a></td><td>Север</td><td>Мария Орлова</td><td>16 дек. · 15:00</td><td><button class="trigger" data-go="blocker"><span class="badge block">Есть препятствие ›</span></button></td>
+</tr>
+<tr data-go="task/contract"><td><a href="/task/contract">Согласовать договор</a></td><td>Маяк</td><td>Илья Волков</td><td>16 дек. · 18:00</td><td><span class="badge review">На приёмке</span></td>
+</tr>
+<tr data-go="task/letter"><td><a href="/task/letter">Отправить письмо клиенту</a></td><td>Маяк</td><td>Алексей Смирнов</td><td>15 дек. · 12:00</td><td><span class="badge late">Просрочено</span></td>
+</tr>
+<tr data-go="task/design"><td><a href="/task/design">Отправить макеты</a></td><td>Гранит</td><td>Мария Орлова</td><td>17 дек. · 16:00</td><td><span class="badge work">В работе</span></td>
+</tr>
+<tr data-go="task/plan"><td><a href="/task/plan">Обновить план запуска</a></td><td>Север</td><td>Анна Белова</td><td>17 дек. · 12:00</td><td><span class="badge work">В работе</span></td>
+</tr>
+<tr data-go="task/questions"><td><a href="/task/questions">Собрать вопросы команды</a></td><td>Север</td><td>Алексей Смирнов</td><td>17 дек. · 11:00</td><td><span class="badge work">В работе</span></td>
+</tr>
+ </tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</div>
+<dialog id="popup"></dialog>
+</body>
+</html>

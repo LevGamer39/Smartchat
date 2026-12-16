@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Запрос на перенос · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/components.js"></script>
+  <script defer src="/js/pages/bot.js"></script>
+  <script defer src="/js/app.js"></script>
+</head>
+<body>
+<div id="app">
+<div class="phone bot ">
+<header><strong>Договорённости</strong>
+</header>
+<main>
+<div class="heading">
+<div>
+<h1>Запрос на перенос</h1><p>Обновить прайс по новым позициям</p>
+</div>
+</div>
+<div class="bubble ">Запрос передан руководителю. Пока действует срок 16 декабря, 16:00.</div><button type="button" class="btn " data-go="bot/request">К поручению</button>
+<form id="composer"><input name="message" aria-label="Написать сообщение" placeholder="Написать сообщение…" maxlength="1200" required><button aria-label="Отправить">↑</button>
+</form>
+</main>
+</div>
+</div>
+<dialog id="popup"></dialog>
+</body>
+</html>

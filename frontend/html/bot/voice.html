@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ответ голосом · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/components.js"></script>
+  <script defer src="/js/pages/bot.js"></script>
+  <script defer src="/js/app.js"></script>
+</head>
+<body>
+<div id="app">
+<div class="phone bot ">
+<header><strong>Договорённости</strong>
+</header>
+<main>
+<div class="heading">
+<div>
+<h1>Ответ голосом</h1><p>Обновить прайс по новым позициям</p>
+</div>
+</div>
+<div class="bubble reply">Голосовое · 0:09
+«Бухгалтерия ещё не прислала закупочные цены. Жду от них».</div>
+<div class="bubble ">Записал: ждём закупочные цены от бухгалтерии. Руководитель увидит препятствие в обзоре.</div><button type="button" class="btn blue" data-go="bot/remind">Напомнить бухгалтерии</button><button type="button" class="btn " data-go="bot/delay">Запросить перенос срока</button><button type="button" class="btn " data-go="home">К обзору руководителя</button>
+<form id="composer"><input name="message" aria-label="Написать сообщение" placeholder="Написать сообщение…" maxlength="1200" required><button aria-label="Отправить">↑</button>
+</form>
+</main>
+</div>
+</div>
+<dialog id="popup"></dialog>
+</body>
+</html>

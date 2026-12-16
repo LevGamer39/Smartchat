@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Поручения · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/components.js"></script>
+  <script defer src="/js/pages/tasks.js"></script>
+  <script defer src="/js/app.js"></script>
+</head>
+<body>
+<div id="app">
+<div class="desktop  ">
+<header><time data-clock="short"></time>
+<nav><a href="/home" >Обзор</a><a href="/tasks" aria-current="page">Поручения</a><a href="/mine" >Мои задачи</a><a href="/review" >Приёмка</a><a href="/team" >Команда</a><a href="/projects" >Проекты</a>
+</nav>
+<div class="tools">
+ <a href="/morning" aria-label="Утренняя сводка. Уведомления: 3"><img src="/assets/bell.png" alt=""><sup class="notification-count">3</sup></a>
+ <a href="/settings" aria-label="Настройки"><img src="/assets/settings.svg" alt=""></a>
+ <a href="/mine" aria-label="Мои задачи">АБ</a>
+</div>
+</header>
+<main>
+<div class="heading">
+<div>
+<h1>Поручения</h1><p>Все поручения команды</p>
+</div><button type="button" class="btn blue create" data-go="new">Новое поручение</button>
+</div>
+<form id="search" class="actions">
+ <input type="search" name="query" aria-label="Поиск по названию" placeholder="Поиск по названию" value="">
+ <button type="button" class="btn " data-go="choose">Все проекты &nbsp;▾</button>
+</form>
+<div class="filters"><button data-filter="all" aria-pressed="true">Все</button><button data-filter="block" aria-pressed="false">Блокеры</button><button data-filter="review" aria-pressed="false">На приёмке</button><button data-filter="late" aria-pressed="false">Просрочено</button>
+</div>
+<section id="results">
+<div class="table tasks">
+<table><thead>
+<tr><th>Поручение</th><th>Проект</th><th>Исполнитель</th><th>Срок</th><th>Статус</th>
+</tr></thead>
+<tbody>
+ 
+ </tbody>
+</table>
+<div class="empty">Не удалось загрузить поручения<button type="button" class="btn blue" data-go="tasks">Повторить</button>
+</div>
+</div>
+</section>
+</main>
+</div>
+</div>
+<dialog id="popup"></dialog>
+</body>
+</html>

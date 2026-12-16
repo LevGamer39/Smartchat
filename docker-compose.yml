@@ -66,7 +66,8 @@ services:
       - smartchat_net
 
   db:
-    image: postgres:latest
+    # 18+ нужен для uuidv7() в DEFAULT id-колонок.
+    image: postgres:18
     container_name: smartchat_db
     env_file: ".env"
     ports:

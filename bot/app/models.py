@@ -1,23 +1,25 @@
 """ORM-модели домена бота.
 
 Таблицы и enum'ы имеют префикс ``bot_``, чтобы выделить схему бота в общей БД.
+Первичные ключи — UUIDv7 (см. правила БД в корневом AGENTS.md).
 """
 from __future__ import annotations
 
 import enum
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    JSON,
     BigInteger,
     Column,
     DateTime,
     Enum as SAEnum,
     ForeignKey,
-    Integer,
     String,
     Text,
+    text,
 )
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
@@ -25,6 +27,15 @@ Base = declarative_base()
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def uuid_pk() -> Column:
+    return Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid7,
+        server_default=text("uuidv7()"),
+    )
 
 
 class UserRole(str, enum.Enum):
@@ -56,7 +67,7 @@ class DraftStatus(str, enum.Enum):
 class User(Base):
     __tablename__ = "bot_users"
 
-    id = Column(Integer, primary_key=True)
+    id = uuid_pk()
     telegram_id = Column(BigInteger, unique=True, nullable=False, index=True)
     username = Column(String(255), nullable=True)
     full_name = Column(String(255), nullable=False)
@@ -71,10 +82,12 @@ class User(Base):
 class TeamChat(Base):
     __tablename__ = "bot_team_chats"
 
-    id = Column(Integer, primary_key=True)
+    id = uuid_pk()
     chat_id = Column(BigInteger, unique=True, nullable=False, index=True)
     title = Column(String(255), nullable=True)
-    manager_id = Column(ForeignKey("bot_users.id"), nullable=False)
+    manager_id = Column(
+        UUID(as_uuid=True), ForeignKey("bot_users.id"), nullable=False
+    )
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
     manager = relationship("User")
@@ -83,13 +96,19 @@ class TeamChat(Base):
 class Task(Base):
     __tablename__ = "bot_tasks"
 
-    id = Column(Integer, primary_key=True)
+    id = uuid_pk()
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
 
-    manager_id = Column(ForeignKey("bot_users.id"), nullable=False)
-    executor_id = Column(ForeignKey("bot_users.id"), nullable=False)
-    team_chat_id = Column(ForeignKey("bot_team_chats.id"), nullable=True)
+    manager_id = Column(
+        UUID(as_uuid=True), ForeignKey("bot_users.id"), nullable=False
+    )
+    executor_id = Column(
+        UUID(as_uuid=True), ForeignKey("bot_users.id"), nullable=False
+    )
+    team_chat_id = Column(
+        UUID(as_uuid=True), ForeignKey("bot_team_chats.id"), nullable=True
+    )
 
     source_chat_id = Column(BigInteger, nullable=True)
     source_message_id = Column(BigInteger, nullable=True)
@@ -124,13 +143,16 @@ class Task(Base):
 class TaskProof(Base):
     __tablename__ = "bot_task_proofs"
 
-    id = Column(Integer, primary_key=True)
+    id = uuid_pk()
     task_id = Column(
+        UUID(as_uuid=True),
         ForeignKey("bot_tasks.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
-    author_id = Column(ForeignKey("bot_users.id"), nullable=False)
+    author_id = Column(
+        UUID(as_uuid=True), ForeignKey("bot_users.id"), nullable=False
+    )
     kind = Column(
         SAEnum(ProofKind, name="bot_proof_kind"),
         nullable=False,
@@ -150,11 +172,20 @@ class TaskDraft(Base):
 
     __tablename__ = "bot_task_drafts"
 
-    id = Column(Integer, primary_key=True)
-    manager_id = Column(ForeignKey("bot_users.id"), nullable=False, index=True)
-    executor_id = Column(ForeignKey("bot_users.id"), nullable=True)
+    id = uuid_pk()
+    manager_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("bot_users.id"),
+        nullable=False,
+        index=True,
+    )
+    executor_id = Column(
+        UUID(as_uuid=True), ForeignKey("bot_users.id"), nullable=True
+    )
     executor_username = Column(String(255), nullable=True)
-    team_chat_id = Column(ForeignKey("bot_team_chats.id"), nullable=True)
+    team_chat_id = Column(
+        UUID(as_uuid=True), ForeignKey("bot_team_chats.id"), nullable=True
+    )
 
     title = Column(String(255), nullable=True)
     description = Column(Text, nullable=True)
@@ -165,7 +196,7 @@ class TaskDraft(Base):
     source_message_id = Column(BigInteger, nullable=True)
     source_context = Column(Text, nullable=True)
 
-    missing_fields = Column(JSON, nullable=True)
+    missing_fields = Column(JSONB, nullable=True)
     clarification_question = Column(Text, nullable=True)
     status = Column(
         SAEnum(DraftStatus, name="bot_draft_status"),
@@ -187,8 +218,10 @@ class TaskDraft(Base):
 class PersonalPromise(Base):
     __tablename__ = "bot_personal_promises"
 
-    id = Column(Integer, primary_key=True)
-    manager_id = Column(ForeignKey("bot_users.id"), nullable=False)
+    id = uuid_pk()
+    manager_id = Column(
+        UUID(as_uuid=True), ForeignKey("bot_users.id"), nullable=False
+    )
     text = Column(Text, nullable=False)
     deadline = Column(DateTime(timezone=True), nullable=True)
     source_chat_id = Column(BigInteger, nullable=True)

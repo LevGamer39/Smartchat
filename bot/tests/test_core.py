@@ -164,7 +164,8 @@ def test_start_onboarding_and_role_selection():
     edit = bot.edits[-1]
     assert edit["text"] == start.ONBOARDING_TEXT
     assert edit["reply_markup"] == role_keyboard()
-    assert get_user_by_telegram_id(SessionLocal(), 501) is None
+    with session_scope() as db:
+        assert get_user_by_telegram_id(db, 501) is None
 
     callback = SimpleNamespace(
         from_user=tg_user,

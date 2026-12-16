@@ -1,8 +1,9 @@
-"""Единственный источник конфигурации, читаемой из переменных окружения."""
+"""Единственный источник конфигурации backend, читаемой из переменных окружения."""
 from __future__ import annotations
 
 import os
 import sys
+from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
 
@@ -24,21 +25,7 @@ def _int(name: str, default: int) -> int:
     try:
         return int(raw)
     except ValueError:
-        raise RuntimeError(
-            f"{name} must be an integer, got {raw!r}"
-        ) from None
-
-
-def _float(name: str, default: float) -> float:
-    raw = _str(name)
-    if raw is None:
-        return default
-    try:
-        return float(raw)
-    except ValueError:
-        raise RuntimeError(
-            f"{name} must be a number, got {raw!r}"
-        ) from None
+        raise RuntimeError(f"{name} must be an integer, got {raw!r}") from None
 
 
 def _bool(name: str, default: bool = False) -> bool:
@@ -49,8 +36,7 @@ def _bool(name: str, default: bool = False) -> bool:
 
 
 # ─── База данных ──────────────────────────────────────────────────────────────
-# Полный URL важнее отдельных частей: DATABASE_URL перекрывает их все разом,
-# поэтому сменить БД можно одной переменной, не трогая остальной код.
+# Полный URL важнее отдельных частей: DATABASE_URL перекрывает их все разом.
 DATABASE_URL = _str("DATABASE_URL")
 
 DB_USER = _str("DB_USER", "user")
@@ -61,10 +47,18 @@ DB_NAME = _str("DB_NAME", "smartchat")
 
 
 def build_database_url() -> str:
+    """URL для SQLAlchemy поверх psycopg 3.
+
+    ``postgresql://`` из docker-compose/.env приводится к ``postgresql+psycopg``:
+    второго драйвера в requirements нет. Логин и пароль экранируются —
+    они могут содержать ``@``, ``:`` и ``/``.
+    """
     if DATABASE_URL:
+        if DATABASE_URL.startswith("postgresql://"):
+            return "postgresql+psycopg://" + DATABASE_URL[len("postgresql://"):]
         return DATABASE_URL
     return (
-        f"postgresql://{DB_USER}:{DB_PASS}"
+        f"postgresql+psycopg://{quote_plus(DB_USER or '')}:{quote_plus(DB_PASS or '')}"
         f"@{DB_HOST}:{DB_PORT}/{DB_NAME}"
     )
 
@@ -74,20 +68,23 @@ SECRET_KEY = _str("SECRET_KEY")
 ALGORITHM = _str("ALGORITHM", "HS256")
 ACCESS_TOKEN_EXPIRE_MINUTES = _int("ACCESS_TOKEN_EXPIRE_MINUTES", 10080)
 
-def starttls_for_port(port: int) -> bool:
-    """Нужен ли STARTTLS на этом порту по умолчанию.
-
-    465 — неявный TLS (SMTP_SSL, STARTTLS не участвует). 587 — порт
-    отправки, там ожидается STARTTLS. Все остальные порты считаются
-    обычным SMTP без шифрования.
-    """
-    return port == 587
-
 # ─── Прочее ───────────────────────────────────────────────────────────────────
 DEBUG = _bool("DEBUG", False)
 
-# SECRET_KEY должен быть достаточно длинным для безопасного HS256.
-if SECRET_KEY and len(SECRET_KEY) < 32 and not DEBUG:
+# Демо-данные из макета создаются один раз, когда в users ещё нет никого.
+SEED_DEMO = _bool("SEED_DEMO", True)
+
+APP_URL = _str("APP_URL")
+
+# SECRET_KEY нужен для подписи JWT. В разработке допустим встроенный ключ,
+# в проде — только значение из окружения: иначе токены переживут рестарт
+# с чужим секретом.
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = "dev-only-insecure-secret-key-please-change"
+    else:
+        raise RuntimeError("SECRET_KEY must be set (see .env.example)")
+elif len(SECRET_KEY) < 32 and not DEBUG:
     print(
         "[config] WARNING: SECRET_KEY shorter than 32 characters "
         "(HS256 requires a strong secret)",

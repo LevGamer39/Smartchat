@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Поручения · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/components.js"></script>
+  <script defer src="/js/pages/tasks.js"></script>
+  <script defer src="/js/app.js"></script>
+</head>
+<body>
+<div id="app">
+<div class="desktop  ">
+<header><time data-clock="short"></time>
+<nav><a href="/home" >Обзор</a><a href="/tasks" aria-current="page">Поручения</a><a href="/mine" >Мои задачи</a><a href="/review" >Приёмка</a><a href="/team" >Команда</a><a href="/projects" >Проекты</a>
+</nav>
+<div class="tools">
+ <a href="/morning" aria-label="Утренняя сводка. Уведомления: 3"><img src="/assets/bell.png" alt=""><sup class="notification-count">3</sup></a>
+ <a href="/settings" aria-label="Настройки"><img src="/assets/settings.svg" alt=""></a>
+ <a href="/mine" aria-label="Мои задачи">АБ</a>
+</div>
+</header>
+<main>
+<div class="heading">
+<div>
+<h1>Поручения</h1><p>Результаты поиска</p>
+</div>
+</div>
+<form id="search" class="actions">
+ <input type="search" name="query" aria-label="Поиск по названию" placeholder="Поиск по названию" value="смета">
+ <button type="button" class="btn " data-go="tasks">Сбросить</button>
+</form>
+<section id="results">
+<div class="table tasks">
+<table><thead>
+<tr><th>Поручение</th><th>Проект</th><th>Исполнитель</th><th>Срок</th><th>Статус</th>
+</tr></thead>
+<tbody>
+ <tr data-go="task/estimate"><td><a href="/task/estimate">Подготовить смету<small>Мария ждёт цены от поставщика</small></a></td><td>Север</td><td>Мария Орлова</td><td>16 дек. · 15:00</td><td><button class="trigger" data-go="blocker"><span class="badge block">Есть препятствие ›</span></button></td>
+</tr>
+ </tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</div>
+<dialog id="popup"></dialog>
+</body>
+</html>

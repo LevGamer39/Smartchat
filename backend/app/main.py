@@ -1,31 +1,34 @@
-import asyncio
+"""FastAPI: JSON API и раздача многостраничного frontend."""
+from __future__ import annotations
+
 import os
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, Request
+
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import config
 from app.database import create_tables
+from app.routers import auth, data, tasks
+
+FRONTEND_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../frontend")
+)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_tables()
+    yield
+
 
 app = FastAPI(title="SmartChat API", lifespan=lifespan)
 
-current_dir = os.path.dirname(os.path.abspath(__file__))
-frontend_path = os.path.abspath(os.path.join(current_dir, "../../frontend"))
-
-if os.path.exists(frontend_path):
-    app.mount("/static", StaticFiles(directory=frontend_path), name="static")
-
-# Явный белый список: "*" вместе с allow_credentials=True браузеры не
-# принимают, а прежний список литералов собирался, но никуда не передавался.
-# Продовый адрес берётся из APP_URL в .env, поэтому смена домена не требует
-# правки кода; локальные адреса нужны для разработки без домена.
+# CORS нужен только при отдельном origin фронта (Vite и т.п.); продовый
+# домен берётся из APP_URL, локальные адреса нужны для разработки.
 CORS_ORIGINS = [
     "http://localhost:3000",
     "http://localhost:8000",
@@ -47,77 +50,123 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+
 # ES-модули без версионирования в URL: браузер кэширует их жёстко и не видит
-# обновление после деплоя, пока не снесёт кэш вручную. no-cache заставляет
-# перепроверить файл, ETag Starlette всё равно отвечает 304 на неизменный.
+# обновление после деплоя. no-cache заставляет перепроверить файл.
 @app.middleware("http")
-async def no_cache_js(request, call_next):
+async def no_cache_assets(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
-    if path.startswith(("/js/", "/css/", "/html/", "/static/")) or path.endswith(".html") or path == "/":
+    if path.startswith(("/js/", "/css/", "/html/")) or path.endswith(".html"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
-def serve(relative_path: str) -> FileResponse:
-    """Отдаёт страницу из frontend/.
 
-    Приложение — одна оболочка `index.html`, остальные экраны живут в хеше
-    (`#/home`, `#/diary`). Поэтому старые адреса (`/login`, `/dashboard`,
-    `/teacher/*` и т.п.) отдают оболочку: она сама решает, куда перейти.
-    Прямой 404 остался бы только для отсутствующего `index.html`.
-    """
-    target = os.path.join(frontend_path, relative_path)
+for folder in ("css", "js", "assets"):
+    directory = os.path.join(FRONTEND_DIR, folder)
+    if os.path.isdir(directory):
+        app.mount(f"/{folder}", StaticFiles(directory=directory), name=folder)
+
+app.include_router(auth.router)
+app.include_router(tasks.router)
+app.include_router(data.router)
+
+# Маршруты страниц повторяют frontend_raw/vercel.json: чистые адреса
+# раздают соответствующий html из frontend/.
+PAGES = {
+    name: f"html/{name}.html"
+    for name in (
+        "home",
+        "tasks",
+        "empty",
+        "error",
+        "search",
+        "mine",
+        "review",
+        "team",
+        "projects",
+        "choose",
+        "settings",
+        "new",
+        "clarify",
+        "revision",
+        "document",
+        "demo",
+        "morning",
+    )
+}
+PAGES.update(
+    {
+        "login": "html/auth/login.html",
+        "register": "html/auth/register.html",
+    }
+)
+DETAIL_PAGES = {
+    "team": "html/team/detail.html",
+    "projects": "html/projects/detail.html",
+    "task": "html/task/detail.html",
+}
+BOT_PAGES = {
+    name: f"html/bot/{name}.html"
+    for name in ("request", "voice", "ok", "remind", "delay", "submit")
+}
+
+
+def serve_page(relative_path: str, status_code: int = status.HTTP_200_OK) -> FileResponse:
+    target = os.path.join(FRONTEND_DIR, relative_path)
     if not os.path.isfile(target):
-        target = os.path.join(frontend_path, "index.html")
-    if not os.path.isfile(target):
-        raise HTTPException(status_code=404, detail="Frontend is not built")
-    return FileResponse(target)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return FileResponse(target, status_code=status_code)
 
-
-# Публичные страницы
-@app.get("/")
-async def index():
-    return serve("index.html")
 
 @app.get("/health")
-def health():
+def health() -> dict:
     return {"status": "ok"}
 
-# SPA fallback: чистые URL экранов (/diary, /grades/...) отдают оболочку,
-# а не 404. API и статика обрабатываются раньше (роутеры и Mount ниже).
-@app.get("/{full_path:path}")
-async def spa_fallback(full_path: str, request: Request):
-    if full_path.startswith(("api/", "static/", "js/", "css/", "html/")):
-        # Статика до Mount не доходит (Mount ниже по порядку) — отдаём файл сами.
-        target = os.path.join(frontend_path, full_path)
-        if os.path.isfile(target):
-            return FileResponse(target)
-        return JSONResponse(status_code=404, content={"detail": "Not found"})
-    # Файлы в корне frontend (favicon, manifest, robots) — тоже статика.
-    target = os.path.join(frontend_path, full_path)
-    if os.path.isfile(target):
-        return FileResponse(target)
-    return serve("index.html")
 
-@app.exception_handler(404)
-async def page_not_found(request: Request, exc: Exception):
-    # API всегда отвечает JSON: бот и SPA не умеют разбирать HTML-страницу
-    # ошибки, а глобальный 404-хендлер раньше подменял detail на HTML.
+@app.get("/")
+def index() -> RedirectResponse:
+    return RedirectResponse("/home", status_code=status.HTTP_302_FOUND)
+
+
+@app.get("/bot/{name}")
+def bot_page(name: str) -> FileResponse:
+    target = BOT_PAGES.get(name)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return serve_page(target)
+
+
+@app.get("/team/{team_id}")
+def team_detail(team_id: str) -> FileResponse:
+    return serve_page(DETAIL_PAGES["team"])
+
+
+@app.get("/projects/{project_id}")
+def project_detail(project_id: str) -> FileResponse:
+    return serve_page(DETAIL_PAGES["projects"])
+
+
+@app.get("/task/{task_id}")
+def task_detail(task_id: str) -> FileResponse:
+    return serve_page(DETAIL_PAGES["task"])
+
+
+@app.get("/{page}")
+def page(page: str) -> FileResponse:
+    target = PAGES.get(page)
+    if target is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return serve_page(target)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception(request: Request, exc: StarletteHTTPException):
+    # API всегда отвечает JSON: SPA и тесты не разбирают HTML-страницу ошибки.
     if request.url.path.startswith("/api/"):
-        detail = getattr(exc, "detail", "Not found")
-        return JSONResponse(status_code=404, content={"detail": detail})
-
-    path_404 = os.path.join(frontend_path, "404.html")
-    if os.path.exists(path_404):
-        return FileResponse(path_404, status_code=404)
-    return HTMLResponse("<h1>404</h1>", status_code=404)
-
-
-# SPA: css/, js/, html/ лежат рядом с index.html и запрашиваются с корня.
-# Монтируется последним: иначе Mount("/") перехватил бы страницы и /health.
-if os.path.exists(frontend_path):
-    app.mount(
-        "/",
-        StaticFiles(directory=frontend_path, html=True),
-        name="frontend",
-    )
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    if exc.status_code == status.HTTP_404_NOT_FOUND:
+        not_found = os.path.join(FRONTEND_DIR, "html/404.html")
+        if os.path.isfile(not_found):
+            return FileResponse(not_found, status_code=status.HTTP_404_NOT_FOUND)
+    return HTMLResponse(str(exc.detail), status_code=exc.status_code)

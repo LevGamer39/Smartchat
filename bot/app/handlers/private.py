@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from uuid import UUID
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
@@ -97,7 +98,7 @@ async def _message_text(message: Message, bot: Bot, key: tuple[int, int]) -> str
 async def _flush_private(
     bot: Bot,
     key: tuple[int, int],
-    manager_id: int,
+    manager_id: UUID,
     chat_id: int,
 ) -> None:
     messages = pipeline.buffer.pop(key)

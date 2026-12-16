@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -95,7 +96,7 @@ def register_team_chat(
     *,
     chat_id: int,
     title: str | None,
-    manager_id: int,
+    manager_id: UUID,
 ) -> TeamChat:
     chat = session.scalar(select(TeamChat).where(TeamChat.chat_id == chat_id))
     if chat is None:
@@ -117,8 +118,8 @@ def create_task(
     session: Session,
     *,
     title: str,
-    manager_id: int,
-    executor_id: int,
+    manager_id: UUID,
+    executor_id: UUID,
     deadline: datetime,
     expected_result: str,
     description: str | None = None,
@@ -160,8 +161,8 @@ def transition_task(session: Session, task: Task, new_status: TaskStatus) -> Tas
 def add_task_proof(
     session: Session,
     *,
-    task_id: int,
-    author_id: int,
+    task_id: UUID,
+    author_id: UUID,
     kind: ProofKind = ProofKind.text,
     text_content: str | None = None,
     telegram_file_id: str | None = None,
@@ -183,12 +184,12 @@ def add_task_proof(
 def create_draft(
     session: Session,
     *,
-    manager_id: int,
+    manager_id: UUID,
     title: str | None,
     description: str | None,
     deadline: datetime | None,
     expected_result: str | None,
-    executor_id: int | None = None,
+    executor_id: UUID | None = None,
     executor_username: str | None = None,
     team_chat_id: int | None = None,
     source_chat_id: int | None = None,
@@ -219,11 +220,11 @@ def create_draft(
     return draft
 
 
-def get_draft(session: Session, draft_id: int) -> TaskDraft | None:
+def get_draft(session: Session, draft_id: UUID) -> TaskDraft | None:
     return session.get(TaskDraft, draft_id)
 
 
-def get_open_draft_for_manager(session: Session, manager_id: int) -> TaskDraft | None:
+def get_open_draft_for_manager(session: Session, manager_id: UUID) -> TaskDraft | None:
     """Активный черновик, ожидающий уточнения от руководителя."""
     return session.scalar(
         select(TaskDraft)
@@ -235,7 +236,7 @@ def get_open_draft_for_manager(session: Session, manager_id: int) -> TaskDraft |
     )
 
 
-def get_active_draft_for_manager(session: Session, manager_id: int) -> TaskDraft | None:
+def get_active_draft_for_manager(session: Session, manager_id: UUID) -> TaskDraft | None:
     return session.scalar(
         select(TaskDraft)
         .where(
@@ -272,7 +273,7 @@ def create_task_from_draft(session: Session, draft: TaskDraft) -> Task:
 def record_personal_promise(
     session: Session,
     *,
-    manager_id: int,
+    manager_id: UUID,
     text: str,
     deadline: datetime | None = None,
     source_chat_id: int | None = None,

@@ -1,0 +1,37 @@
+/* Размеры макета соответствуют базовому кеглю браузера при ширине 1200 px. */
+@media (min-width: 1200px) {
+  html { font-size: clamp(100%, calc(50% + 0.666667vw), 150%); }
+  .desktop { max-width: min(100%, 75rem); }
+  .desktop main, .desktop header { width: min(78.1667vw, 61rem); }
+  .desktop .tools { right: max(-6.5rem, calc(50% - 49vw)); }
+}
+@media (min-width: 761px) and (max-width: 1199px) {
+  .desktop main, .desktop header { width: 94%; max-width: 61rem; }
+  .detail, .comment { grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr); gap: 1.125rem; }
+  .desktop .card { padding-bottom: 1.4rem; }
+  .desktop .card b { margin-right: 1.25rem; }
+  .desktop .card small { padding-right: 1rem; }
+  .desktop nav { transform: none; }
+}
+@media (min-width: 761px) and (max-width: 970px) {
+  .desktop nav { width: calc(100% - 9rem); }
+  .desktop .compare { grid-template-columns: 44% 56%; }
+  .desktop .file { font-size: .75rem; }
+  .desktop .tasks .badge { font-size: .6875rem; }
+  .desktop .card b { font-size: .875rem; }
+}
+@media (min-width: 480px) and (max-width: 760px) {
+  html { font-size: clamp(100%, calc(80% + .75vw), 116%); }
+  .phone, .phone footer { max-width: 40rem; }
+}
+@media (max-width: 760px) {
+  .phone .comment .actions { position: static; margin-top: 2rem; }
+  .phone .heading h1 { font-size: clamp(1.25rem, 5.9vw, 1.6rem); }
+  .phone .card b { padding-right: .5rem; }
+  .phone nav a { min-width: 0; }
+}
+@media (max-width: 350px) {
+  .phone main { padding-inline: .75rem; }
+  .phone .filters { gap: .25rem; }
+  .phone .filters button { padding-inline: .5rem; }
+}

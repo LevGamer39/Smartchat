@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from uuid import UUID
 
 from aiogram import Bot, F, Router
 from aiogram.types import ChatMemberUpdated, Message
@@ -55,7 +56,7 @@ def _with_reply_context(message: Message, text: str) -> str:
 async def _flush_group(
     bot: Bot,
     key: tuple[int, int],
-    manager_id: int,
+    manager_id: UUID,
     chat_id: int,
     team_chat_id: int,
 ) -> None:

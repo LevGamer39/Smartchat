@@ -1,68 +1,181 @@
-from sqlalchemy import (
-    Column, DateTime, Enum as SAEnum,
-    ForeignKey, Integer, String, Text
-)
-from sqlalchemy.orm import declarative_base
+"""ORM-модели web-части SmartChat.
+
+Идентификаторы — UUIDv7: колонка получает ``DEFAULT uuidv7()`` в PostgreSQL,
+а ORM-объект — id ещё до flush через ``default=uuid.uuid7``.
+"""
+from __future__ import annotations
+
 import enum
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Enum as SAEnum,
+    ForeignKey,
+    String,
+    Text,
+    text,
+)
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
 
 class UserRole(str, enum.Enum):
     manager = "manager"
     employee = "employee"
 
+
 class TaskStatus(str, enum.Enum):
-    pending = "pending"
     in_progress = "in_progress"
+    blocked = "blocked"
+    pending_acceptance = "pending_acceptance"
+    revision = "revision"
     done = "done"
-    overdue = "overdue"
-    obstacle_found = "obstacle_found"
+
 
 class TaskPriority(str, enum.Enum):
     low = "low"
     medium = "medium"
     high = "high"
-    critical = "critical"
+
+
+def uuid_pk() -> Column:
+    return Column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid7,
+        server_default=text("uuidv7()"),
+    )
+
 
 class User(Base):
     __tablename__ = "users"
-    id = Column(Integer, primary_key=True)
-    login = Column(String(255), unique=True, nullable=False)
+
+    id = uuid_pk()
+    login = Column(String(255), unique=True, nullable=False, index=True)
     email = Column(String(255), unique=True, nullable=True)
-    tg_username = Column(String, unique=True, nullable=False) # Telegram username
+    tg_username = Column(String(255), unique=True, nullable=True)
     first_name = Column(String(255), nullable=False)
     last_name = Column(String(255), nullable=False)
     password_hash = Column(String(255), nullable=False)
-    role = Column(SAEnum(UserRole), nullable=False) # роль в системе
-    team_id = Column(Integer, ForeignKey("teams.id"), nullable=True)
-    role_description = Column(String, nullable=True, default="Сотрудник") # роль в команде. "Логист"
+    role = Column(
+        SAEnum(UserRole, name="user_role"),
+        nullable=False,
+        default=UserRole.employee,
+    )
+    team_id = Column(
+        UUID(as_uuid=True), ForeignKey("teams.id", ondelete="SET NULL"), nullable=True
+    )
+    role_description = Column(String(255), nullable=True, default="Сотрудник")
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
-# Алиасы для чата. "Саша", "Алекс", "логист"
+    team = relationship("Team", back_populates="members")
+    aliases = relationship("UserAlias", back_populates="user", cascade="all, delete")
+
+    @property
+    def full_name(self) -> str:
+        return f"{self.first_name} {self.last_name}".strip()
+
+
 class UserAlias(Base):
     __tablename__ = "user_aliases"
-    id = Column(Integer, primary_key=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
-    alias = Column(String, nullable=False)
 
-class Project(Base):
-    __tablename__ = "projects"
-    id = Column(Integer, primary_key=True)
-    name = Column(String(255), unique=True, nullable=False)
+    id = uuid_pk()
+    user_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    alias = Column(String(255), nullable=False)
+
+    user = relationship("User", back_populates="aliases")
+
 
 class Team(Base):
     __tablename__ = "teams"
-    id = Column(Integer, primary_key=True)
+
+    id = uuid_pk()
     name = Column(String(255), unique=True, nullable=False)
+
+    members = relationship("User", back_populates="team")
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id = uuid_pk()
+    name = Column(String(255), unique=True, nullable=False)
+
+    tasks = relationship("Task", back_populates="project")
+
 
 class Task(Base):
     __tablename__ = "tasks"
-    id = Column(Integer, primary_key=True)
-    name = Column(String, nullable=False) # краткое название задания
-    description = Column(String, nullable=True) # описание задания
-    employee_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    project_id = Column(Integer, ForeignKey("projects.id"), nullable=False)
-    deadline = Column(DateTime(timezone=True), nullable=True)
-    status = Column(SAEnum(TaskStatus), default=TaskStatus.pending, nullable=False)
-    status_description = Column(String, nullable=True) # например "Жду ответа заказчика" при status=obstacle_found
-    priority = Column(SAEnum(TaskPriority), default=TaskPriority.low, nullable=False)
 
+    id = uuid_pk()
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    author_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    employee_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    project_id = Column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    deadline = Column(DateTime(timezone=True), nullable=True)
+    status = Column(
+        SAEnum(TaskStatus, name="task_status"),
+        nullable=False,
+        default=TaskStatus.in_progress,
+    )
+    status_description = Column(Text, nullable=True)  # причина препятствия
+    revision_comment = Column(Text, nullable=True)  # правка при возврате
+    expected_result = Column(Text, nullable=True)
+    submitted_result = Column(Text, nullable=True)
+    submitted_file = Column(String(255), nullable=True)
+    priority = Column(
+        SAEnum(TaskPriority, name="task_priority"),
+        nullable=False,
+        default=TaskPriority.low,
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
+    )
+
+    project = relationship("Project", back_populates="tasks")
+    employee = relationship("User", foreign_keys=[employee_id])
+    author = relationship("User", foreign_keys=[author_id])
+    events = relationship(
+        "TaskEvent",
+        back_populates="task",
+        cascade="all, delete-orphan",
+        order_by="TaskEvent.created_at",
+    )
+
+
+class TaskEvent(Base):
+    """Строка истории поручения: создание, смена статуса, комментарий."""
+
+    __tablename__ = "task_events"
+
+    id = uuid_pk()
+    task_id = Column(
+        UUID(as_uuid=True), ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    author_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    text = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    task = relationship("Task", back_populates="events")
+    author = relationship("User")

@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 
@@ -10,7 +12,7 @@ def role_keyboard() -> InlineKeyboardMarkup:
     )
 
 
-def draft_keyboard(draft_id: int) -> InlineKeyboardMarkup:
+def draft_keyboard(draft_id: UUID) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="✅ Подтвердить", callback_data=f"draft:confirm:{draft_id}")],

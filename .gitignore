@@ -199,3 +199,5 @@ backend-data/
 /nginx/certbot/conf/live
 /nginx/certbot/conf/renewal
 /nginx/certbot/www
+
+frontend_raw/

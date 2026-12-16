@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
 from typing import Any, Awaitable, Callable
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
@@ -192,7 +193,7 @@ def _resolve_executor(session, extraction: Extraction, text: str) -> User | None
         if found is not None:
             return found
     found: list[User] = []
-    seen: set[int] = set()
+    seen: set[UUID] = set()
     for mention in MENTION_RE.findall(text or ""):
         user = get_user_by_username(session, mention)
         if user is not None and user.id not in seen:
@@ -324,7 +325,7 @@ async def _notify_promise(
 async def _draft_from_extraction(
     bot: Bot,
     *,
-    manager_id: int,
+    manager_id: UUID,
     manager_tg: int,
     text: str,
     extraction: Extraction,
@@ -383,7 +384,7 @@ async def _draft_from_extraction(
 async def process_text(
     bot: Bot,
     *,
-    manager_id: int,
+    manager_id: UUID,
     text: str,
     source_chat_id: int,
     source_message_id: int,
@@ -445,7 +446,7 @@ async def process_text(
     )
 
 
-async def apply_clarification(bot: Bot, draft_id: int, text: str) -> str:
+async def apply_clarification(bot: Bot, draft_id: UUID, text: str) -> str:
     with session_scope() as session:
         draft = get_draft(session, draft_id)
         if draft is None or draft.status != DraftStatus.needs_clarification:

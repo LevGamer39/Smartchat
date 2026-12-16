@@ -1,6 +1,8 @@
 """Подтверждение, редактирование и отмена карточки-черновика."""
 from __future__ import annotations
 
+from uuid import UUID
+
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery
@@ -48,10 +50,15 @@ async def on_draft_action(callback: CallbackQuery, bot: Bot) -> None:
         await callback.answer()
         return
     parts = (callback.data or "").split(":")
-    if len(parts) != 3 or not parts[2].isdigit():
+    if len(parts) != 3:
         await callback.answer("Некорректная кнопка.", show_alert=True)
         return
-    action, draft_id = parts[1], int(parts[2])
+    try:
+        draft_id = UUID(parts[2])
+    except ValueError:
+        await callback.answer("Некорректная кнопка.", show_alert=True)
+        return
+    action = parts[1]
 
     with session_scope() as session:
         draft = get_draft(session, draft_id)
