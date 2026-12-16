@@ -122,3 +122,34 @@ def test_expired_token_rejected(client, register):
     )
     response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {expired}"})
     assert response.status_code == 401
+
+
+def test_update_me_profile(client, register):
+    token = register(first_name="Иван", last_name="Петров")["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    response = client.patch(
+        "/api/auth/me",
+        headers=headers,
+        json={"first_name": " Пётр ", "last_name": "Сидоров"},
+    )
+    assert response.status_code == 200
+    assert response.json()["first_name"] == "Пётр"
+    assert response.json()["last_name"] == "Сидоров"
+
+    # Одно имя без фамилии допустимо: UI делит строку на first/last.
+    single = client.patch(
+        "/api/auth/me", headers=headers, json={"first_name": "Пётр", "last_name": ""}
+    )
+    assert single.status_code == 200
+    assert single.json()["last_name"] == ""
+
+    assert (
+        client.patch(
+            "/api/auth/me", headers=headers, json={"first_name": "", "last_name": "X"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.patch("/api/auth/me", json={"first_name": "Пётр"}).status_code == 401
+    )

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import User
-from app.schemas import LoginIn, RegisterIn, TokenOut, UserOut
+from app.schemas import LoginIn, ProfileUpdateIn, RegisterIn, TokenOut, UserOut
 from app.security import (
     CREDENTIALS_ERROR,
     CurrentUser,
@@ -53,4 +53,15 @@ def login(payload: LoginIn, db: Session = Depends(get_db)) -> TokenOut:
 
 @router.get("/me", response_model=UserOut)
 def me(user: CurrentUser) -> User:
+    return user
+
+
+@router.patch("/me", response_model=UserOut)
+def update_me(
+    payload: ProfileUpdateIn, user: CurrentUser, db: Session = Depends(get_db)
+) -> User:
+    user.first_name = payload.first_name
+    user.last_name = payload.last_name
+    db.commit()
+    db.refresh(user)
     return user

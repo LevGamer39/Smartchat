@@ -2,13 +2,10 @@ function shell(section,content){
  const phone=isPhone(),bot=route.startsWith('bot/')
  const links=(phone?['home','tasks','team','mine']:Object.keys(nav)).map(id=>
   `<a href="/${id}" ${section===id?'aria-current="page"':''}>${nav[id]}</a>`).join('')
- const bar=`<nav>${links}</nav>`
- const notificationCount=attentionTasks().length
- const header=phone?`<header><strong>Договорённости</strong>${route==='home'?button('⚡ Демо','demo'):''}</header>`:
- `<header><time data-clock="short">${clockLabel('short')}</time>${bar}<div class="tools">
- <a href="/morning" aria-label="Утренняя сводка. Уведомления: ${notificationCount}"><img src="/assets/bell.png" alt="">${notificationCount?'<sup class="notification-count">'+notificationCount+'</sup>':''}</a>
- <a href="/settings" aria-label="Настройки"><img src="/assets/settings.svg" alt=""></a>
- <a href="/mine" aria-label="Мои задачи">${initials()}</a></div></header>`
+ const bar=`<nav aria-label="Основные разделы">${links}</nav>`
+ const tools=`<div class="tools">${toolButtons()}</div><section id="flyout" aria-label="Меню" tabindex="-1"></section>`
+ const header=phone?`<header><button class="sections" data-panel="sections" aria-label="Меню разделов" aria-expanded="false" aria-controls="flyout">${icon('menu')} Договорённости</button>${tools}</header>`:
+ `<header><time data-clock="short">${clockLabel('short')}</time>${bar}${tools}</header>`
  return `<div class="${phone?'phone':'desktop'} ${bot?'bot':''} ${route==='home'?'focus':''}">${header}<main>${content}</main>${phone&&!bot?'<footer>'+bar+'</footer>':''}</div>`
 }
 function table(headers,rows,kind='',empty=''){
@@ -28,7 +25,7 @@ function taskRows(list,focus=false,failed=false){
  return isPhone()?rows.join('')+empty:table(['Поручение','Проект','Исполнитель','Срок','Статус'],rows,'tasks',empty)
 }
 function filters(list,focus=false){
- const choices={all:'Все',block:'Блокеры',review:'На приёмке',late:focus?'Срок сегодня':'Просрочено'}
+ const choices={all:'Все',block:'Приостановлены',review:'На приёмке',late:focus?'Срок сегодня':'Просрочено'}
  if(isPhone())delete choices.late
  return '<div class="filters">'+Object.entries(choices).map(([k,label])=>{
   const count=focus?' '+list.filter(t=>k==='all'||t.status===k).length:''

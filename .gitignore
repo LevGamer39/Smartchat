@@ -201,3 +201,4 @@ backend-data/
 /nginx/certbot/www
 
 frontend_raw/
+frontend_raw_edited/

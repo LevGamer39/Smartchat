@@ -17,7 +17,7 @@ const labels = {
   revision: 'На доработке',
   done: 'Принято',
 }
-const price = {title: 'Обновить прайс по новым позициям', result: 'Таблица с закупочными ценами'}
+const price = {title: '', result: ''}
 const feedback = 'Верни срок оплаты в 10 дней и проверь график поставок.'
 
 async function api(path, options = {}) {
@@ -114,11 +114,6 @@ const newButton = () => button('Новое поручение', 'new', 'blue cre
 const fileLink = item => item?.submitted_file
   ? `<a href="/document?task=${item.id}${route === 'revision' ? '&from=revision' : ''}" class="file">${esc(item.submitted_file)}<img src="/assets/open.png" alt=""></a>`
   : ''
-const initials = () => {
-  const user = state.user
-  if (!user) return ''
-  return ((user.first_name[0] || '') + (user.last_name[0] || '')).toUpperCase()
-}
 
 // shortcut: срок вводится в локальном поясе браузера, показывается в Europe/Kaliningrad (как в макете)
 function localInput(date) {

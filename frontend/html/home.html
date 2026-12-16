@@ -3,25 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script src="/js/theme.js"></script>
   <title>Обзор · Договорённости</title>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="stylesheet" href="/css/responsive.css">
   <script defer src="/js/data.js"></script>
   <script defer src="/js/components.js"></script>
   <script defer src="/js/pages/home.js"></script>
+  <link rel="stylesheet" href="/css/account.css">
+  <script defer src="/js/inbox.js"></script>
+  <script defer src="/js/account.js"></script>
   <script defer src="/js/app.js"></script>
 </head>
 <body>
 <div id="app">
 <div class="desktop  focus">
 <header><time data-clock="short"></time>
-<nav><a href="/home" aria-current="page">Обзор</a><a href="/tasks" >Поручения</a><a href="/mine" >Мои задачи</a><a href="/review" >Приёмка</a><a href="/team" >Команда</a><a href="/projects" >Проекты</a>
+<nav aria-label="Основные разделы"><a href="/home" aria-current="page">Обзор</a><a href="/tasks" >Поручения</a><a href="/mine" >Мои задачи</a><a href="/review" >Приёмка</a><a href="/team" >Команда</a><a href="/projects" >Проекты</a>
 </nav>
-<div class="tools">
- <a href="/morning" aria-label="Утренняя сводка. Уведомления: 3"><img src="/assets/bell.png" alt=""><sup class="notification-count">3</sup></a>
- <a href="/settings" aria-label="Настройки"><img src="/assets/settings.svg" alt=""></a>
- <a href="/mine" aria-label="Мои задачи">АБ</a>
-</div>
+<div class="tools"><button class="bell" data-panel="alerts" aria-expanded="false" aria-controls="flyout" aria-label="Уведомления"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20q2 3 4 0"/></svg></button>
+ <button class="avatar" data-panel="account" aria-expanded="false" aria-controls="flyout" aria-label="Меню профиля">АБ</button></div><section id="flyout" aria-label="Меню" tabindex="-1"></section>
 </header>
 <main>
 <div class="heading">
@@ -31,7 +32,7 @@
 </div>
 <h2>Требуют внимания</h2>
 <section class="cards">
-<article class="card" data-slot="0"><a class="card-content" href="/task/estimate"><span class="badge block">Блокер</span><b>Согласовать тариф на доставку</b><small>Мария ждёт цены от поставщика.<br>Смету нужно сдать завтра в 15:00.</small></a><button type="button" class="card-next" data-step="1" aria-label="Следующее поручение">›</button>
+<article class="card" data-slot="0"><a class="card-content" href="/task/estimate"><span class="badge block">Приостановлен</span><b>Согласовать тариф на доставку</b><small>Мария ждёт цены от поставщика.<br>Смету нужно сдать завтра в 15:00.</small></a><button type="button" class="card-next" data-step="1" aria-label="Следующее поручение">›</button>
 <div class="dots" aria-label="Выбор поручения"><button type="button" class="dot" data-step="0" aria-label="Поручение 1 из 3" aria-pressed="true"></button><button type="button" class="dot" data-step="1" aria-label="Поручение 2 из 3" aria-pressed="false"></button><button type="button" class="dot" data-step="2" aria-label="Поручение 3 из 3" aria-pressed="false"></button>
 </div>
 </article>
@@ -45,7 +46,7 @@
 </article>
 </section>
 <h2>Все поручения</h2>
-<div class="filters"><button data-filter="all" aria-pressed="true">Все 3</button><button data-filter="block" aria-pressed="false">Блокеры 1</button><button data-filter="review" aria-pressed="false">На приёмке 1</button><button data-filter="late" aria-pressed="false">Срок сегодня 1</button>
+<div class="filters"><button data-filter="all" aria-pressed="true">Все 3</button><button data-filter="block" aria-pressed="false">Приостановлены 1</button><button data-filter="review" aria-pressed="false">На приёмке 1</button><button data-filter="late" aria-pressed="false">Срок сегодня 1</button>
 </div>
 <div class="table tasks">
 <table><thead>

@@ -1,5 +1,3 @@
-const app=document.querySelector('#app')
-const popup=document.querySelector('#popup')
 const route=location.pathname.slice(1).replace(/\/$/,'')
 const params=new URLSearchParams(location.search)
 let attentionOffset=0
@@ -8,6 +6,7 @@ let project=''
 let query=''
 
 function render(){
+ openPanel=''
  const content=pageContent()
  app.innerHTML=shell(pageSection(),content)
  document.title=app.querySelector('h1').textContent+' · Договорённости'
@@ -16,8 +15,9 @@ function go(path){
  location.assign('/'+path)
 }
 function showError(error){
+ popup.className=''
  popup.innerHTML='<h2>Не получилось</h2><p>'+esc(error.message)+'</p>'+button('Закрыть','close')
- popup.showModal()
+ if(!popup.open)popup.showModal()
 }
 async function changeStatus(status,comment){
  const t=task(route.split('/')[1])
@@ -108,9 +108,11 @@ app.addEventListener('submit',async event=>{
     await api('/tasks/'+id+'/status',{method:'POST',body:{status:'revision',comment:values.comment}})
     sessionStorage.removeItem('smartchat.revision');delete state.draft
     return go('task/'+id)
+   case 'task-status':
+    return changeStatus(values.status)
    case 'composer':{
     const text=values.message
-    const page=/https?:\/\//i.test(text)?'submit':/жду|не прислал|застрял|блокер|нет цен/i.test(text)?'voice':'ok'
+    const page=/https?:\/\//i.test(text)?'submit':/жду|не прислал|застрял|есть препятствие|нет цен/i.test(text)?'voice':'ok'
     state.messages.push({page,text})
     saveMessages()
     return go('bot/'+page)

@@ -111,7 +111,7 @@ UTC. Требования к БД общие для бота и web — в ко�
 
 ```
 in_progress (В работе)
-   ├──> blocked (🔴 Блокер)
+   ├──> blocked (🔴 Приостановлен)
    └──> pending_acceptance (🟣 На приёмке) ──> done (Закрыто)
 blocked ──> in_progress | pending_acceptance
 pending_acceptance ──> in_progress (на доработку)

@@ -5,7 +5,7 @@ function attentionCards(list,phone){
   const note=esc(t.reason||(t.deadline?'Срок '+t.due:'Без срока'))
   const dots=list.map((_,position)=>`<button type="button" class="dot" data-step="${position-slot}" aria-label="Поручение ${position+1} из ${list.length}" aria-pressed="${position===index}"></button>`).join('')
   const controls=list.length>1?`<button type="button" class="card-next" data-step="${attentionOffset+1}" aria-label="Следующее поручение">›</button><div class="dots" aria-label="Выбор поручения">${dots}</div>`:''
-  return `<article class="card" data-slot="${slot}"><a class="card-content" href="/task/${t.id}">${badge(t.status,t.status==='block'?'Блокер':labels[t.status])}<b>${esc(t.title)}</b><small>${note}</small></a>${controls}</article>`
+  return `<article class="card" data-slot="${slot}"><a class="card-content" href="/task/${t.id}">${badge(t.status,t.status==='block'?'Приостановлен':labels[t.status])}<b>${esc(t.title)}</b><small>${note}</small></a>${controls}</article>`
  }).join('')
 }
 function home(){
