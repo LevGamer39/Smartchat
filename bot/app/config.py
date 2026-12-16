@@ -60,6 +60,10 @@ DB_NAME = _str("DB_NAME", "smartchat")
 OLLAMA_URL = _str("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = _str("OLLAMA_MODEL", "qwen3:1.7b-q8_0")
 
+# Этап 3: чек-ин исполнителю за N часов до дедлайна и период сканирования.
+CHECKIN_HOURS = _int("CHECKIN_HOURS", 24)
+SCHEDULER_INTERVAL_SECONDS = _int("SCHEDULER_INTERVAL_SECONDS", 300)
+
 
 def build_database_url() -> str:
     if DATABASE_URL:

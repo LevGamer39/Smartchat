@@ -20,3 +20,41 @@ def draft_keyboard(draft_id: UUID) -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text="❌ Отменить", callback_data=f"draft:cancel:{draft_id}")],
         ]
     )
+
+
+def executor_keyboard(task_id: UUID) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="📎 Сдать результат", callback_data=f"task:submit:{task_id}")],
+            [InlineKeyboardButton(text="⚠ Есть блокер", callback_data=f"task:blocker:{task_id}")],
+        ]
+    )
+
+
+def checkin_keyboard(task_id: UUID) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="✓ Всё по плану", callback_data=f"task:plan:{task_id}")],
+            [InlineKeyboardButton(text="⚠ Есть блокер", callback_data=f"task:blocker:{task_id}")],
+            [InlineKeyboardButton(text="📎 Сдать результат", callback_data=f"task:submit:{task_id}")],
+        ]
+    )
+
+
+def acceptance_keyboard(task_id: UUID) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="✓ Принять", callback_data=f"task:accept:{task_id}")],
+            [InlineKeyboardButton(text="🎙 На доработку", callback_data=f"task:rework:{task_id}")],
+        ]
+    )
+
+
+def blocker_alert_keyboard(task_id: UUID) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="📅 +1 день", callback_data=f"mg:extend:{task_id}")],
+            [InlineKeyboardButton(text="✍️ Написать исполнителю", callback_data=f"mg:message:{task_id}")],
+            [InlineKeyboardButton(text="🔔 Напомнить участнику", callback_data=f"mg:remind:{task_id}")],
+        ]
+    )

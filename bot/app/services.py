@@ -1,7 +1,7 @@
 """Доменные операции бота. Не зависят от Telegram-транспорта."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     DraftStatus,
+    PendingAction,
     PersonalPromise,
     ProofKind,
     Task,
@@ -291,3 +292,73 @@ def record_personal_promise(
     session.add(promise)
     session.flush()
     return promise
+
+
+def get_tasks_for_checkin(
+    session: Session, *, now: datetime, hours: int
+) -> list[Task]:
+    """Задачи в работе, где дедлайн ближе N часов и чек-ин ещё не отправлен."""
+    return list(
+        session.scalars(
+            select(Task)
+            .where(
+                Task.status == TaskStatus.in_progress,
+                Task.checkin_sent_at.is_(None),
+                Task.deadline <= now + timedelta(hours=hours),
+            )
+            .order_by(Task.deadline)
+        )
+    )
+
+
+def get_active_task_for_executor(session: Session, executor_id: UUID) -> Task | None:
+    """Самая близкая незакрытая задача исполнителя."""
+    return session.scalar(
+        select(Task)
+        .where(
+            Task.executor_id == executor_id,
+            Task.status.in_([TaskStatus.in_progress, TaskStatus.blocked]),
+        )
+        .order_by(Task.deadline)
+    )
+
+
+def shift_deadline(session: Session, task: Task, *, days: int) -> datetime:
+    task.deadline = task.deadline + timedelta(days=days)
+    # Новый срок — новый чек-ин.
+    task.checkin_sent_at = None
+    session.flush()
+    return task.deadline
+
+
+PENDING_ACTION_TTL = timedelta(hours=1)
+
+
+def set_pending_action(
+    session: Session, *, user_id: UUID, action: str, task_id: UUID
+) -> None:
+    """Запомнить, что ждём ответ на кнопку; одно ожидание на пользователя."""
+    for row in session.scalars(
+        select(PendingAction).where(PendingAction.user_id == user_id)
+    ):
+        session.delete(row)
+    session.add(
+        PendingAction(user_id=user_id, action=action, task_id=task_id)
+    )
+    session.flush()
+
+
+def pop_pending_action(session: Session, user_id: UUID) -> tuple[str, UUID] | None:
+    row = session.scalar(
+        select(PendingAction)
+        .where(PendingAction.user_id == user_id)
+        .order_by(PendingAction.id.desc())
+    )
+    if row is None:
+        return None
+    action, task_id, created_at = row.action, row.task_id, row.created_at
+    session.delete(row)
+    session.flush()
+    if datetime.now(timezone.utc) - created_at > PENDING_ACTION_TTL:
+        return None
+    return action, task_id

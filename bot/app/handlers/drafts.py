@@ -9,6 +9,7 @@ from aiogram.types import CallbackQuery
 
 from app import pipeline
 from app.database import session_scope
+from app.keyboards import executor_keyboard
 from app.models import DraftStatus, User
 from app.services import create_task_from_draft, get_draft
 
@@ -72,6 +73,7 @@ async def on_draft_action(callback: CallbackQuery, bot: Bot) -> None:
 
         manager_tg = manager.telegram_id
         executor = session.get(User, draft.executor_id) if draft.executor_id else None
+        task_id = None
 
         if action == "cancel":
             draft.status = DraftStatus.cancelled
@@ -98,7 +100,8 @@ async def on_draft_action(callback: CallbackQuery, bot: Bot) -> None:
             if executor is None:
                 await callback.answer("Исполнитель не найден.", show_alert=True)
                 return
-            create_task_from_draft(session, draft)
+            task = create_task_from_draft(session, draft)
+            task_id = task.id
             edit_text = "✅ Задача создана и отправлена исполнителю."
             answer_text = "Задача создана"
             result = "confirm"
@@ -112,7 +115,9 @@ async def on_draft_action(callback: CallbackQuery, bot: Bot) -> None:
     await _edit_card(bot, callback, edit_text)
 
     if result == "confirm":
-        delivered = await pipeline.send_user_dm(bot, executor_tg, executor_card)
+        delivered = await pipeline.send_user_dm(
+            bot, executor_tg, executor_card, reply_markup=executor_keyboard(task_id)
+        )
         if not delivered:
             await pipeline.send_user_dm(
                 bot,

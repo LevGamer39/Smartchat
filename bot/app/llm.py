@@ -37,6 +37,21 @@ class Extraction:
     clarification_question: str | None = None
 
 
+@dataclass
+class BlockerVerdict:
+    has_blocker: bool
+    reason: str = ""
+    confidence: float = 0.0
+
+
+@dataclass
+class AcceptanceCheck:
+    matches: bool
+    confidence: float = 0.0
+    summary: str = ""
+    gaps: list[str] = field(default_factory=list)
+
+
 CLASSIFIER_PROMPT = """Ты — классификатор рабочих сообщений в Telegram.
 Верни строго JSON: {"is_task": bool, "is_promise": bool, "confidence": 0..1, "reason": str}.
 is_task — поручение сотруднику (кому-то сделать работу к сроку).
@@ -51,6 +66,14 @@ promise_text (если это личное обещание руководите
 confidence (0..1), missing_fields (список строк), clarification_question (строка или null).
 Не выдумывай срок и исполнителя. Если непонятно — перечисли в missing_fields.
 Текущее время: {now_iso}. Часовой пояс: {timezone}."""
+
+BLOCKER_PROMPT = """Определи, есть ли в ответе исполнителя признаки простоя/блокера
+(жду, не ответили, нет доступа, застрял, не прислали и т.п.).
+Верни JSON: {"has_blocker": bool, "reason": str, "confidence": 0..1}.
+Блокер важнее нажатой кнопки «Всё по плану»."""
+
+ACCEPTANCE_PROMPT = """Сравни ожидаемый результат и присланный. Верни JSON:
+{"matches": bool, "confidence": 0..1, "summary": str, "gaps": [str]}."""
 
 
 def _parse_json(raw: str) -> dict:
@@ -159,6 +182,24 @@ class OllamaLLM:
             confidence=_as_float(data.get("confidence")),
             missing_fields=_as_list(data.get("missing_fields")),
             clarification_question=_as_str(data.get("clarification_question")),
+        )
+
+    async def detect_blocker(self, text: str) -> BlockerVerdict:
+        data = await self._chat_json(BLOCKER_PROMPT, text, num_predict=128)
+        return BlockerVerdict(
+            has_blocker=_as_bool(data.get("has_blocker")),
+            reason=_as_str(data.get("reason")) or "",
+            confidence=_as_float(data.get("confidence")),
+        )
+
+    async def check_acceptance(self, expected: str, submitted: str) -> AcceptanceCheck:
+        user = f"Ожидали:\n{expected}\n\nПрислали:\n{submitted}"
+        data = await self._chat_json(ACCEPTANCE_PROMPT, user, num_predict=256)
+        return AcceptanceCheck(
+            matches=_as_bool(data.get("matches")),
+            confidence=_as_float(data.get("confidence")),
+            summary=_as_str(data.get("summary")) or "",
+            gaps=_as_list(data.get("gaps")),
         )
 
 

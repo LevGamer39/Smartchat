@@ -11,6 +11,7 @@ from aiogram.types import Message
 
 from app import pipeline
 from app.database import session_scope
+from app.handlers import tasks
 from app.models import DraftStatus, UserRole
 from app.services import (
     get_active_draft_for_manager,
@@ -154,19 +155,26 @@ async def on_private_message(message: Message, bot: Bot) -> None:
         if user is None:
             await message.answer("Сначала нажмите /start, чтобы выбрать роль.")
             return
-        if user.role != UserRole.manager:
-            await message.answer(
-                "Поручения ставит руководитель. "
-                "Ваши задачи и сдача результата появятся здесь на следующем этапе."
-            )
-            return
-        manager_id = user.id
-        draft = get_open_draft_for_manager(session, user.id)
+        user_id = user.id
+        role = user.role
+        draft = (
+            get_open_draft_for_manager(session, user.id)
+            if role == UserRole.manager
+            else None
+        )
         draft_id = draft.id if draft else None
 
+    if role != UserRole.manager:
+        await tasks.on_executor_message(message, bot, user_id)
+        return
+
+    manager_id = user_id
     key = (message.chat.id, message.from_user.id)
     text = await _message_text(message, bot, key)
     if not text:
+        return
+
+    if await tasks.handle_manager_pending(message, bot, user_id, text):
         return
 
     if draft_id is not None:

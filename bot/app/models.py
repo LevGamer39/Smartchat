@@ -117,6 +117,8 @@ class Task(Base):
     deadline = Column(DateTime(timezone=True), nullable=False)
     expected_result = Column(Text, nullable=False)
     submitted_result = Column(Text, nullable=True)
+    # Когда отправили чек-ин исполнителю, чтобы не слать его повторно.
+    checkin_sent_at = Column(DateTime(timezone=True), nullable=True)
 
     status = Column(
         SAEnum(TaskStatus, name="bot_task_status"),
@@ -231,3 +233,24 @@ class PersonalPromise(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
     manager = relationship("User")
+
+
+class PendingAction(Base):
+    """Ожидание ответа на кнопку: переживает рестарт бота."""
+
+    __tablename__ = "bot_pending_actions"
+
+    id = uuid_pk()
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("bot_users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    task_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("bot_tasks.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    action = Column(String(32), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
