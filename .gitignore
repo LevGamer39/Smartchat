@@ -188,7 +188,7 @@ pg_data
 graphify-out
 .opencode
 
-# runtime-состояние MAX-бота
+# runtime-состояние бота
 bot/data/*.json
 
 # вложения внутренней почты

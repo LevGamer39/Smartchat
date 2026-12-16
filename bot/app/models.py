@@ -1,7 +1,6 @@
 """ORM-модели домена бота.
 
-Таблицы и enum'ы имеют префикс ``bot_``: бот делит PostgreSQL с legacy-backend,
-у которого уже есть таблицы users/tasks с другой схемой.
+Таблицы и enum'ы имеют префикс ``bot_``, чтобы выделить схему бота в общей БД.
 """
 from __future__ import annotations
 
@@ -9,6 +8,7 @@ import enum
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Column,
     DateTime,
@@ -44,6 +44,13 @@ class ProofKind(str, enum.Enum):
     audio = "audio"
     file = "file"
     photo = "photo"
+
+
+class DraftStatus(str, enum.Enum):
+    needs_clarification = "needs_clarification"
+    pending_confirmation = "pending_confirmation"
+    confirmed = "confirmed"
+    cancelled = "cancelled"
 
 
 class User(Base):
@@ -136,6 +143,45 @@ class TaskProof(Base):
 
     task = relationship("Task", back_populates="proofs")
     author = relationship("User")
+
+
+class TaskDraft(Base):
+    """Черновик карточки до подтверждения руководителем."""
+
+    __tablename__ = "bot_task_drafts"
+
+    id = Column(Integer, primary_key=True)
+    manager_id = Column(ForeignKey("bot_users.id"), nullable=False, index=True)
+    executor_id = Column(ForeignKey("bot_users.id"), nullable=True)
+    executor_username = Column(String(255), nullable=True)
+    team_chat_id = Column(ForeignKey("bot_team_chats.id"), nullable=True)
+
+    title = Column(String(255), nullable=True)
+    description = Column(Text, nullable=True)
+    deadline = Column(DateTime(timezone=True), nullable=True)
+    expected_result = Column(Text, nullable=True)
+
+    source_chat_id = Column(BigInteger, nullable=True)
+    source_message_id = Column(BigInteger, nullable=True)
+    source_context = Column(Text, nullable=True)
+
+    missing_fields = Column(JSON, nullable=True)
+    clarification_question = Column(Text, nullable=True)
+    status = Column(
+        SAEnum(DraftStatus, name="bot_draft_status"),
+        nullable=False,
+        default=DraftStatus.needs_clarification,
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utcnow,
+        onupdate=utcnow,
+    )
+
+    manager = relationship("User", foreign_keys=[manager_id])
+    executor = relationship("User", foreign_keys=[executor_id])
 
 
 class PersonalPromise(Base):

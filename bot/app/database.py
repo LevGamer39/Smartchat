@@ -19,7 +19,12 @@ def _engine_kwargs(url: str) -> dict:
 
 DATABASE_URL = config.build_database_url()
 engine = create_engine(DATABASE_URL, **_engine_kwargs(DATABASE_URL))
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+SessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    expire_on_commit=False,
+    bind=engine,
+)
 
 
 @contextmanager

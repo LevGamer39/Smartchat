@@ -8,9 +8,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
+    DraftStatus,
     PersonalPromise,
     ProofKind,
     Task,
+    TaskDraft,
     TaskProof,
     TaskStatus,
     TeamChat,
@@ -176,6 +178,95 @@ def add_task_proof(
     session.add(proof)
     session.flush()
     return proof
+
+
+def create_draft(
+    session: Session,
+    *,
+    manager_id: int,
+    title: str | None,
+    description: str | None,
+    deadline: datetime | None,
+    expected_result: str | None,
+    executor_id: int | None = None,
+    executor_username: str | None = None,
+    team_chat_id: int | None = None,
+    source_chat_id: int | None = None,
+    source_message_id: int | None = None,
+    source_context: str | None = None,
+    missing_fields: list[str] | None = None,
+    clarification_question: str | None = None,
+    status: DraftStatus = DraftStatus.needs_clarification,
+) -> TaskDraft:
+    draft = TaskDraft(
+        manager_id=manager_id,
+        executor_id=executor_id,
+        executor_username=executor_username,
+        team_chat_id=team_chat_id,
+        title=title,
+        description=description,
+        deadline=deadline,
+        expected_result=expected_result,
+        source_chat_id=source_chat_id,
+        source_message_id=source_message_id,
+        source_context=source_context,
+        missing_fields=missing_fields or [],
+        clarification_question=clarification_question,
+        status=status,
+    )
+    session.add(draft)
+    session.flush()
+    return draft
+
+
+def get_draft(session: Session, draft_id: int) -> TaskDraft | None:
+    return session.get(TaskDraft, draft_id)
+
+
+def get_open_draft_for_manager(session: Session, manager_id: int) -> TaskDraft | None:
+    """Активный черновик, ожидающий уточнения от руководителя."""
+    return session.scalar(
+        select(TaskDraft)
+        .where(
+            TaskDraft.manager_id == manager_id,
+            TaskDraft.status == DraftStatus.needs_clarification,
+        )
+        .order_by(TaskDraft.id.desc())
+    )
+
+
+def get_active_draft_for_manager(session: Session, manager_id: int) -> TaskDraft | None:
+    return session.scalar(
+        select(TaskDraft)
+        .where(
+            TaskDraft.manager_id == manager_id,
+            TaskDraft.status.in_(
+                [DraftStatus.needs_clarification, DraftStatus.pending_confirmation]
+            ),
+        )
+        .order_by(TaskDraft.id.desc())
+    )
+
+
+def create_task_from_draft(session: Session, draft: TaskDraft) -> Task:
+    if not draft.executor_id or not draft.deadline or not draft.expected_result:
+        raise ValueError("Черновик неполный: нужны исполнитель, дедлайн и ожидаемый результат")
+    task = create_task(
+        session,
+        title=draft.title or "Поручение",
+        description=draft.description,
+        manager_id=draft.manager_id,
+        executor_id=draft.executor_id,
+        team_chat_id=draft.team_chat_id,
+        deadline=draft.deadline,
+        expected_result=draft.expected_result,
+        source_chat_id=draft.source_chat_id,
+        source_message_id=draft.source_message_id,
+        source_context=draft.source_context,
+    )
+    draft.status = DraftStatus.confirmed
+    session.flush()
+    return task
 
 
 def record_personal_promise(

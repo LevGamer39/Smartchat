@@ -12,17 +12,13 @@ forward и голосовые сообщения, сам создаёт карт
 
 ## 2. Текущее состояние репозитория
 
-- `backend/` — FastAPI-заготовка (legacy-домен): `app/main.py`, `app/models.py`,
-  `app/database.py`, `app/config.py`. Реальной бизнес-логики нет.
-- `bot/` — **новый основной сервис** на `aiogram 3` + `SQLAlchemy` + PostgreSQL.
-- `nginx/` — reverse proxy и certbot-конфиги (в репозитории лежат приватные ключи
-  сертификатов — не трогать и не коммитить новые секреты).
-- `docker-compose.yml` — сервисы `db`, `backend`, `bot`, `ollama`, `nginx`,
-  `certbot`, `mailpit`, `ddns`. Бот стартует после `db`.
+- `bot/` — **основной сервис** на `aiogram 3` + `SQLAlchemy` + PostgreSQL.
+- `backend/`, `nginx/` — код сайта, временно отключён (сервисы закомментированы в
+  `docker-compose.yml`).
+- `docker-compose.yml` — активные сервисы: `db`, `ollama`, `ollama-init`, `bot`.
 - `README.md` — пустой.
 
-Бот использует ту же БД PostgreSQL, что и `backend`, но **свои таблицы с префиксом
-`bot_` и своими именами enum-типов**, чтобы не конфликтовать со старой схемой backend.
+Бот хранит данные в PostgreSQL; таблицы и enum'ы имеют префикс `bot_`.
 
 ## 3. Архитектура
 
@@ -37,7 +33,7 @@ Telegram Bot API (long polling, aiogram 3)
   SQLAlchemy (sync-сессии, короткие транзакции)
         │
         ▼
-  PostgreSQL (таблицы bot_users, bot_team_chats, bot_tasks,
+  PostgreSQL (таблицы bot_users, bot_team_chats, bot_tasks, bot_task_drafts,
               bot_task_proofs, bot_personal_promises)
 ```
 
@@ -54,22 +50,20 @@ Telegram Bot API (long polling, aiogram 3)
   «⏳ …» с последующим редактированием.
 - `bot/app/middlewares.py` — `MemberSyncMiddleware`: при активности в
   зарегистрированной группе создаёт/обновляет `User` (по умолчанию `executor`).
-- `bot/app/handlers/start.py` — личка: `/start`, выбор роли, `/help`.
-- `bot/app/handlers/group.py` — `my_chat_member`: добавление бота в группу.
+- `bot/app/llm.py` — Ollama-клиент: классификатор и экстрактор (JSON-only).
+- `bot/app/stt.py` — скачивание voice/audio и транскрибация faster-whisper (ленивая
+  загрузка модели).
+- `bot/app/pipeline.py` — триггеры, буфер контекста с debounce, классификатор,
+  извлечение задачи, анти-размытость, черновики и отправка карточек.
+- `bot/app/handlers/start.py` — личка: `/start`, выбор роли, `/help`, `/cancel`.
+- `bot/app/handlers/private.py` — приём текста/forward/voice, уточнения, прогресс.
+- `bot/app/handlers/drafts.py` — инлайн-кнопки подтверждения/редактирования/отмены.
+- `bot/app/handlers/group.py` — `my_chat_member`, триггерный перехват и склейка.
 - `bot/app/handlers/__init__.py` — подключение роутеров.
 - `bot/app/main.py` — сборка `Dispatcher`, `set_my_commands`, polling.
+- `bot/app/scheduler.py` — план Этапа 3: APScheduler, чек-ины за 24 часа до дедлайна.
 
-### Плановые модули Этапов 2–3
-
-- `bot/app/llm.py` — вызовы LLM (Ollama/OpenAI-совместимый endpoint), JSON-схемы.
-- `bot/app/stt.py` — скачивание голосового (`getFile`/`download`) и транскрибация
-  (faster-whisper или внешний STT).
-- `bot/app/pipeline.py` — триггеры, буфер контекста, классификатор, извлечение задачи,
-  анти-размытость, реестр pending-подтверждений.
-- `bot/app/scheduler.py` — APScheduler: чек-ины за 24 часа до дедлайна (и позже
-  утренняя сводка, вне текущего скоупа).
-
-## 4. Схема БД (Этап 1)
+## 4. Схема БД (Этапы 1–2)
 
 Все таблицы — префикс `bot_`. Время — timezone-aware UTC.
 
@@ -133,6 +127,26 @@ done ──> ∅
 | telegram_message_id | BigInteger nullable | |
 | created_at | DateTime(tz) | |
 
+### `bot_task_drafts` (`TaskDraft`) — черновик до подтверждения
+| Поле | Тип | Примечание |
+|---|---|---|
+| id | Integer PK | |
+| manager_id | FK `bot_users.id` | кому показываем карточку |
+| executor_id | FK `bot_users.id` nullable | после резолва @username |
+| executor_username | String nullable | если исполнитель ещё не найден |
+| team_chat_id | FK `bot_team_chats.id` nullable | |
+| title / description | String / Text nullable | |
+| deadline | DateTime(tz) nullable | |
+| expected_result | Text nullable | |
+| source_chat_id / source_message_id | BigInteger nullable | |
+| source_context | Text nullable | исходный текст + уточнения |
+| missing_fields | JSON | `executor` / `deadline` / `expected_result` |
+| clarification_question | Text nullable | |
+| status | Enum `bot_draft_status` | `needs_clarification` \| `pending_confirmation` \| `confirmed` \| `cancelled` |
+| created_at / updated_at | DateTime(tz) | |
+
+Задача в `bot_tasks` создаётся только после нажатия «✅ Подтвердить».
+
 ### `bot_personal_promises` (`PersonalPromise`) — «Зеркало личных обещаний»
 | Поле | Тип | Примечание |
 |---|---|---|
@@ -162,11 +176,11 @@ done ──> ∅
   выбрать бота → `Disable`. Иначе бот не видит обычные сообщения группы и не может
   ловить триггеры и маппить участников. Также боту нужны права читать сообщения
   (в супергруппах — быть администратором либо отключённая privacy).
-- Короткое меню команд (`set_my_commands`): `/start`, `/help`.
+- Короткое меню команд (`set_my_commands`): `/start`, `/help`, `/cancel`.
 - UX ожидания: перед ответом — `send_chat_action(TYPING)` и/или промежуточное
   сообщение «⏳ …», затем редактирование через `edit_message_text`.
 
-## 6. Логика Этапа 2 (к реализации)
+## 6. Логика Этапа 2 (реализовано)
 
 ### Триггеры группового перехвата
 Бот читает сообщения только в зарегистрированных `TeamChat`. Быстрый префильтр —
@@ -260,7 +274,7 @@ confidence (0..1), missing_fields (список строк), clarification_quest
 - Тексты бота — на русском, коротко, с эмодзи-статусами (`⏳`, `🔴`, `🟣`, `✓`, `⚠`, `📎`).
 - Новую нетривиальную логику покрывать тестами в `bot/tests/`
   (`pytest`, запуск из `bot/`: `python -m pytest`).
-- Минимальный диф: не трогать `backend/` и `nginx/`, пока задача этого не требует.
+- Минимальный диф: код сайта (`backend/`, `nginx/`) не трогать, пока сервисы отключены.
 
 ## 9. Переменные окружения
 
@@ -270,8 +284,11 @@ confidence (0..1), missing_fields (список строк), clarification_quest
 | `DATABASE_URL` | полный URL БД (перекрывает `DB_*`) |
 | `DB_USER`, `DB_PASS`, `DB_HOST`, `DB_PORT`, `DB_NAME` | подключение к PostgreSQL |
 | `BOT_TIMEZONE` | часовой пояс для дедлайнов (по умолчанию `Europe/Moscow`) |
-| `OLLAMA_URL`, `OLLAMA_MODEL` | LLM (Этап 2–3) |
-| `STT_*` | настройки транскрибации (Этап 2) |
+| `OLLAMA_URL`, `OLLAMA_MODEL` | LLM (Ollama `/api/chat`) |
+| `CONTEXT_TTL_SECONDS` | TTL буфера склейки (по умолчанию 180) |
+| `CONTEXT_DEBOUNCE_SECONDS` | пауза перед разбором склеенных сообщений (3.0) |
+| `CLASSIFIER_MIN_CONFIDENCE` | порог классификатора (0.5) |
+| `STT_MODEL`, `STT_DEVICE`, `STT_COMPUTE_TYPE`, `STT_LANGUAGE` | faster-whisper |
 
 Запуск локально: `cd bot && python -m app.main`. Docker: сервис `bot` в
 `docker-compose.yml`.
@@ -290,20 +307,20 @@ confidence (0..1), missing_fields (список строк), clarification_quest
 - [x] UX ожидания: typing + промежуточное сообщение с редактированием
 - [x] Dockerfile/compose для сервиса `bot`, `.env.example`, тесты
 
-### Этап 2. Интеллектуальный ввод
-- [ ] Приём текста, forward и голосовых в личке руководителя
-- [ ] STT: скачивание voice/audio → транскрибация → текст в LLM
-- [ ] Триггерный префильтр в зарегистрированных группах
-- [ ] LLM-классификатор реального поручения/обещания
-- [ ] Контекстная склейка сообщений (буфер TTL, реплай-уточнения)
-- [ ] Извлечение карточки задачи и `expected_result`
-- [ ] «Зеркало личных обещаний» → `PersonalPromise`
-- [ ] Анти-размытость: уточняющие вопросы руководителю
-- [ ] Превью-карточка с кнопками подтвердить/изменить/отменить
-- [ ] Анти-спам в группе: короткое уведомление, карточка — в личку
+### Этап 2. Интеллектуальный ввод (выполнено)
+- [x] Приём текста, forward и голосовых в личке руководителя
+- [x] STT: скачивание voice/audio → транскрибация → текст в LLM
+- [x] Триггерный префильтр в зарегистрированных группах
+- [x] LLM-классификатор реального поручения/обещания
+- [x] Контекстная склейка сообщений (буфер TTL, реплай-уточнения)
+- [x] Извлечение карточки задачи и `expected_result`
+- [x] «Зеркало личных обещаний» → `PersonalPromise`
+- [x] Анти-размытость: уточняющие вопросы руководителю
+- [x] Превью-карточка с кнопками подтвердить/изменить/отменить
+- [x] Анти-спам в группе: короткое уведомление, карточка — в личку
 
 ### Этап 3. Сценарии исполнителя и закрытие петель
-- [ ] Карточка нового поручения исполнителю в личку
+- [x] Базовая карточка нового поручения исполнителю в личку (расширить в Этапе 3)
 - [ ] APScheduler и проактивный чек-ин за 24 часа до дедлайна
 - [ ] Кнопки `Всё по плану` / `Есть блокер` / `Сдать результат`
 - [ ] Свободный ответ исполнителя текстом/голосом

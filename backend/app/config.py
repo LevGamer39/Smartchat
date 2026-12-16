@@ -57,7 +57,7 @@ DB_USER = _str("DB_USER", "user")
 DB_PASS = _str("DB_PASS", "")
 DB_HOST = _str("DB_HOST", "localhost")
 DB_PORT = _int("DB_PORT", 5432)
-DB_NAME = _str("DB_NAME", "timingdb")
+DB_NAME = _str("DB_NAME", "smartchat")
 
 
 def build_database_url() -> str:
