@@ -1,7 +1,7 @@
 """Движок БД (только PostgreSQL) и создание схемы."""
 from __future__ import annotations
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from app import config
@@ -32,13 +32,24 @@ def get_db():
         db.close()
 
 
-def create_tables() -> None:
-    """Создаёт отсутствующие таблицы и засеивает демо-данные.
+def migrate_schema() -> None:
+    """Идемпотентно добавляет новые колонки в существующую схему."""
+    with engine.begin() as connection:
+        connection.execute(
+            text("ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_id BIGINT")
+        )
+        connection.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_telegram_id "
+                "ON users (telegram_id)"
+            )
+        )
 
-    ``create_all`` не меняет существующие таблицы — схема версионируется
-    вручную, база пока создаётся с нуля.
-    """
+
+def create_tables() -> None:
+    """Создаёт отсутствующие таблицы и засеивает демо-данные."""
     Base.metadata.create_all(bind=engine)
+    migrate_schema()
     if not config.SEED_DEMO:
         return
     from app.seed import seed_demo

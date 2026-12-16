@@ -94,12 +94,18 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     env_file:
       - .env
     environment:
       DB_HOST: smartchat_db
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-smartchat}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_FROM: ${SMTP_FROM:-SmartChat <noreply@smartchat.local>}
+      APP_URL: ${APP_URL:-http://127.0.0.1:8000}
     volumes:
       # app/main.py ищет страницы в ../../frontend, в образе это /frontend.
       - ./frontend:/frontend:ro
@@ -108,7 +114,7 @@ services:
     networks:
       - smartchat_net
 
-  # ─── mailpit/ddns: временно отключены ──────────────────────────────────────
+  # ─── ddns: временно отключён ───────────────────────────────────────────────
   #
   # ddns:
   #   image: favonia/cloudflare-ddns:1
@@ -162,17 +168,17 @@ services:
     networks:
       - smartchat_net
 
-  # mailpit:
-  #   image: axllent/mailpit:latest
-  #   container_name: smartchat_mailpit
-  #   restart: unless-stopped
-  #   environment:
-  #     - MP_WEBROOT=/mailpit/
-  #   ports:
-  #     - "127.0.0.1:1025:1025"
-  #     - "127.0.0.1:8025:8025"
-  #   networks:
-  #     - smartchat_net
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: smartchat_mailpit
+    restart: unless-stopped
+    environment:
+      - MP_WEBROOT=/mailpit/
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    networks:
+      - smartchat_net
 
 volumes:
   ollama_data:

@@ -31,8 +31,9 @@ SmartChat — набор из двух частей на общей PostgreSQL:
 - `nginx/` — reverse proxy на `backend:8000` (TLS) и конфиги certbot. Сертификаты
   живут в `nginx/certbot/conf` — приватные ключи не коммитить.
 - `docker-compose.yml` — активные сервисы: `db` (postgres:18), `ollama`,
-  `ollama-init`, `bot`, `backend`, `nginx`, `certbot`. Отключены (закомментированы):
-  `mailpit`, `ddns`.
+  `ollama-init`, `bot`, `backend`, `nginx`, `certbot`, `mailpit` (SMTP на 1025,
+  панель `http://127.0.0.1:8025/mailpit/` и через nginx `/mailpit/`). Отключён
+  (закомментирован): `ddns`.
 - `README.md` — пустой.
 - `.env` — локальные секреты (не коммитить); шаблон — `.env.example`.
 

@@ -7,8 +7,20 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.mail import EmailDeliveryError
 from app.models import User
-from app.schemas import LoginIn, ProfileUpdateIn, RegisterIn, TokenOut, UserOut
+from app.schemas import (
+    ActionTokenIn,
+    EmailChangeIn,
+    LoginIn,
+    PasswordChangeIn,
+    PasswordConfirmIn,
+    ProfileUpdateIn,
+    RegisterIn,
+    TelegramLinkIn,
+    TokenOut,
+    UserOut,
+)
 from app.security import (
     CREDENTIALS_ERROR,
     CurrentUser,
@@ -16,7 +28,15 @@ from app.security import (
     hash_password,
     verify_password,
 )
-from app.services import default_role_description
+from app.services import (
+    AccountActionError,
+    confirm_email_change,
+    confirm_password_change,
+    default_role_description,
+    link_telegram,
+    request_email_change,
+    request_password_change,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -65,3 +85,66 @@ def update_me(
     db.commit()
     db.refresh(user)
     return user
+
+
+def _account_error(error: AccountActionError) -> HTTPException:
+    return HTTPException(status_code=error.status_code, detail=str(error))
+
+
+@router.post("/email/request", status_code=status.HTTP_202_ACCEPTED)
+def request_email(
+    payload: EmailChangeIn, user: CurrentUser, db: Session = Depends(get_db)
+) -> dict:
+    try:
+        request_email_change(db, user, payload.email)
+    except AccountActionError as error:
+        raise _account_error(error) from None
+    except EmailDeliveryError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)
+        ) from None
+    return {"status": "ok"}
+
+
+@router.post("/email/confirm", response_model=UserOut)
+def confirm_email(
+    payload: ActionTokenIn, user: CurrentUser, db: Session = Depends(get_db)
+) -> User:
+    try:
+        return confirm_email_change(db, user, payload.token)
+    except AccountActionError as error:
+        raise _account_error(error) from None
+
+
+@router.post("/password/request", status_code=status.HTTP_202_ACCEPTED)
+def request_password(
+    payload: PasswordChangeIn, user: CurrentUser, db: Session = Depends(get_db)
+) -> dict:
+    try:
+        request_password_change(db, user, payload.current_password)
+    except AccountActionError as error:
+        raise _account_error(error) from None
+    except EmailDeliveryError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY, detail=str(error)
+        ) from None
+    return {"status": "ok"}
+
+
+@router.post("/password/confirm")
+def confirm_password(payload: PasswordConfirmIn, db: Session = Depends(get_db)) -> dict:
+    try:
+        confirm_password_change(db, payload.token, payload.new_password)
+    except AccountActionError as error:
+        raise _account_error(error) from None
+    return {"status": "ok"}
+
+
+@router.post("/telegram/link", response_model=UserOut)
+def telegram_link(
+    payload: TelegramLinkIn, user: CurrentUser, db: Session = Depends(get_db)
+) -> User:
+    try:
+        return link_telegram(db, user, payload.code)
+    except AccountActionError as error:
+        raise _account_error(error) from None

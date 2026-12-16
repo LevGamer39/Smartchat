@@ -75,6 +75,12 @@ DEBUG = _bool("DEBUG", False)
 SEED_DEMO = _bool("SEED_DEMO", True)
 
 APP_URL = _str("APP_URL")
+PUBLIC_URL = (APP_URL or "http://127.0.0.1:8000").rstrip("/")
+
+# ─── Почта (Mailpit) ──────────────────────────────────────────────────────────
+SMTP_HOST = _str("SMTP_HOST", "localhost")
+SMTP_PORT = _int("SMTP_PORT", 1025)
+SMTP_FROM = _str("SMTP_FROM", "SmartChat <noreply@smartchat.local>")
 
 # SECRET_KEY нужен для подписи JWT. В разработке допустим встроенный ключ,
 # в проде — только значение из окружения: иначе токены переживут рестарт

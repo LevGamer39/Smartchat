@@ -32,6 +32,7 @@ class UserOut(BaseModel):
     id: UUID
     login: str
     email: str | None = None
+    telegram_id: int | None = None
     first_name: str
     last_name: str
     role: UserRole
@@ -43,6 +44,37 @@ class ProfileUpdateIn(BaseModel):
 
     first_name: str = Field(min_length=1, max_length=255)
     last_name: str = Field(default="", max_length=255)
+
+
+class EmailChangeIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    email: str = Field(
+        min_length=3, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+    )
+
+
+class ActionTokenIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    token: str = Field(min_length=1, max_length=4096)
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+
+
+class PasswordConfirmIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    token: str = Field(min_length=1, max_length=4096)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+class TelegramLinkIn(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    code: str = Field(pattern=r"^\d{6}$")
 
 
 class TokenOut(BaseModel):

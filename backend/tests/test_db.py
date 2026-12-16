@@ -67,6 +67,30 @@ def test_events_cascade_with_task(db):
     assert db.scalars(select(TaskEvent).where(TaskEvent.id.in_(event_ids))).all() == []
 
 
+def test_migrate_schema_restores_telegram_id(db):
+    from app.database import migrate_schema
+
+    db.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS telegram_id"))
+    db.commit()
+    migrate_schema()
+    migrate_schema()
+
+    column = db.execute(
+        text(
+            "SELECT 1 FROM information_schema.columns "
+            "WHERE table_name = 'users' AND column_name = 'telegram_id'"
+        )
+    ).scalar()
+    index = db.execute(
+        text(
+            "SELECT 1 FROM pg_indexes "
+            "WHERE tablename = 'users' AND indexname = 'ix_users_telegram_id'"
+        )
+    ).scalar()
+    assert column == 1
+    assert index == 1
+
+
 def test_user_full_name(db):
     user = User(
         login="x",

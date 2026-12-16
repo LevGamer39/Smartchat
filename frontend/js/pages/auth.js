@@ -16,7 +16,8 @@ authForm.addEventListener('submit',async event=>{
  try{
   const data=await api(authForm.dataset.action,{method:'POST',body})
   setToken(data.access_token)
-  location.replace('/home')
+  const next=new URLSearchParams(location.search).get('next')
+  location.replace(next&&next.startsWith('/')&&!next.startsWith('//')?next:'/home')
  }catch(error){
   authFail(error.message)
  }

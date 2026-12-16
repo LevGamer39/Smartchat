@@ -1,6 +1,7 @@
 """Хеширование паролей, JWT и зависимость «текущий пользователь»."""
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
@@ -54,6 +55,51 @@ def decode_user_id(token: str) -> uuid.UUID:
         return uuid.UUID(payload["sub"])
     except (JWTError, KeyError, TypeError, ValueError):
         raise CREDENTIALS_ERROR from None
+
+
+ACTION_TOKEN_EXPIRE_HOURS = 24
+
+
+class ActionTokenError(ValueError):
+    pass
+
+
+def password_fingerprint(password_hash: str) -> str:
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:16]
+
+
+def create_action_token(
+    user_id: uuid.UUID,
+    token_type: str,
+    *,
+    email: str | None = None,
+    password_hash: str | None = None,
+) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user_id),
+        "type": token_type,
+        "iat": now,
+        "exp": now + timedelta(hours=ACTION_TOKEN_EXPIRE_HOURS),
+    }
+    if email is not None:
+        payload["email"] = email
+    if password_hash is not None:
+        payload["pw"] = password_fingerprint(password_hash)
+    return jwt.encode(payload, config.SECRET_KEY, algorithm=config.ALGORITHM)
+
+
+def decode_action_token(token: str, token_type: str) -> dict:
+    try:
+        payload = jwt.decode(token, config.SECRET_KEY, algorithms=[config.ALGORITHM])
+        if payload.get("type") != token_type:
+            raise ActionTokenError("Ссылка недействительна или истекла")
+        uuid.UUID(payload["sub"])
+    except (JWTError, KeyError, TypeError, ValueError) as exc:
+        if isinstance(exc, ActionTokenError):
+            raise
+        raise ActionTokenError("Ссылка недействительна или истекла") from None
+    return payload
 
 
 def get_current_user(
