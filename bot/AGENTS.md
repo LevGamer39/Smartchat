@@ -294,7 +294,7 @@ confidence (0..1), missing_fields (список строк), clarification_quest
   PostgreSQL: нужен `docker compose up -d db`, отдельная БД `<DB_NAME>_test`
   создаётся автоматически, таблицы пересоздаются перед каждым тестом.
 - Минимальный диф: не трогать `backend/`, `frontend/`, `nginx/`, пока задача этого
-  не требует; web-код сейчас временно отключён в `docker-compose.yml`.
+  не требует.
 
 ## 8. Переменные окружения бота
 
@@ -313,8 +313,9 @@ confidence (0..1), missing_fields (список строк), clarification_quest
 | `SCHEDULER_INTERVAL_SECONDS` | период сканирования задач планировщиком (300) |
 | `STT_MODEL`, `STT_DEVICE`, `STT_COMPUTE_TYPE`, `STT_LANGUAGE` | faster-whisper |
 
-Запуск локально: `cd bot && python -m app.main`. Docker: активные сервисы
-`db`, `ollama`, `ollama-init`, `bot` в `docker-compose.yml`.
+Запуск локально: `cd bot && python -m app.main`. Docker: сервис `bot`
+(рядом — `db`, `ollama`, `ollama-init`, а также web-часть `backend`, `nginx`,
+`certbot`).
 
 ## 9. Чек-лист разработки бота
 
