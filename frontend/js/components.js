@@ -28,7 +28,7 @@ function taskRows(list,focus=false,failed=false){
  return isPhone()?rows.join('')+empty:table(['Поручение','Проект','Исполнитель','Срок','Статус'],rows,'tasks',empty)
 }
 function filters(list,focus=false){
- const choices={all:'Все',block:'Блокеры',review:'На приёмке',late:focus?'Срок сегодня':'Просрочено'}
+ const choices={all:'Все',block:'Приостановлены',review:'На приёмке',late:focus?'Срок сегодня':'Просрочено'}
  if(isPhone())delete choices.late
  return '<div class="filters">'+Object.entries(choices).map(([k,label])=>{
   const count=focus?' '+list.filter(t=>k==='all'||t.status===k).length:''

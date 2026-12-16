@@ -110,7 +110,7 @@ app.addEventListener('submit',async event=>{
     return go('task/'+id)
    case 'composer':{
     const text=values.message
-    const page=/https?:\/\//i.test(text)?'submit':/жду|не прислал|застрял|блокер|нет цен/i.test(text)?'voice':'ok'
+    const page=/https?:\/\//i.test(text)?'submit':/жду|не прислал|застрял|есть препятствие|нет цен/i.test(text)?'voice':'ok'
     state.messages.push({page,text})
     saveMessages()
     return go('bot/'+page)

@@ -17,7 +17,7 @@ const labels = {
   revision: 'На доработке',
   done: 'Принято',
 }
-const price = {title: 'Обновить прайс по новым позициям', result: 'Таблица с закупочными ценами'}
+const price = {title: '', result: ''}
 const feedback = 'Верни срок оплаты в 10 дней и проверь график поставок.'
 
 async function api(path, options = {}) {

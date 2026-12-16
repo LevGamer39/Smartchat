@@ -19,7 +19,7 @@ function reviewCard(t){
 }
 function detail(t){
  if(!t)return notFound()
- const phone=isPhone(),tag=badge(t.status,t.status==='block'?'Блокер':labels[t.status])
+ const phone=isPhone(),tag=badge(t.status,t.status==='block'?'Приостановлен':labels[t.status])
  const sub=t.project+(t.owner?' · '+t.owner:'')
  let body
  if(t.status==='review'){
