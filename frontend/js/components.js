@@ -3,7 +3,7 @@ function shell(section,content){
  const keys=phone?(isManager()?['home','tasks','team','mine']:['home','tasks','personal']):Object.keys(nav)
  const links=keys.map(id=>
   `<a href="/${id}" ${section===id?'aria-current="page"':''}>${nav[id]}</a>`).join('')
- const bar=`<nav aria-label="Основные разделы">${links}</nav>`
+ const bar=`<nav aria-label="Основные разделы" style="width: 100%;">${links}</nav>`
  const tools=`<div class="tools">${toolButtons()}</div><section id="flyout" aria-label="Меню" tabindex="-1"></section>`
  const header=phone?`<header><button class="sections" data-panel="sections" aria-label="Меню разделов" aria-expanded="false" aria-controls="flyout">${icon('menu')} Договорённости</button>${tools}</header>`:
  `<header><time data-clock="short">${clockLabel('short')}</time>${bar}${tools}</header>`
