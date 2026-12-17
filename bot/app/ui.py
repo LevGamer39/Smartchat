@@ -32,12 +32,12 @@ async def send_private(
     user_id: int | None = None,
     reply_markup: InlineKeyboardMarkup | None = None,
 ) -> int | None:
-    """notice/menu — удалить прошлое и отправить новое; остальные слоты — заменить.
-    Возвращает id сообщения с вопросом/карточкой (для ответов реплаем)."""
+    """notice/menu и слоты `notice:*` — удалить прошлое и отправить новое (с уведомлением);
+    остальные слоты — заменить. Возвращает id сообщения (для ответов реплаем)."""
     key = (chat_id, user_id or chat_id, slot)
     old_id = _slots.get(key)
     if old_id is not None:
-        if slot in {"notice", "menu"}:
+        if slot in {"notice", "menu"} or slot.startswith("notice:"):
             await _delete(bot, chat_id, old_id)
             _slots.pop(key, None)
         else:

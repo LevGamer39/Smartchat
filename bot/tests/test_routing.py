@@ -230,11 +230,21 @@ def test_private_commands_and_role_selection(env):
         "Роль сохранена: Руководитель" in (cb.text or "")
         for cb in session._method_calls("AnswerCallbackQuery")
     )
+    mgr_cmd = next(
+        m
+        for m in session._method_calls("SetMyCommands")
+        if getattr(m.scope, "chat_id", None) == new_user
+    )
+    assert [c.command for c in mgr_cmd.commands] == [
+        "start", "task", "web", "help", "cancel"
+    ]
 
     asyncio.run(up.send_message(up.private_message(new_user, "/help")))
     help_msg = next(m for m in session.messages_to(new_user) if "Как пользоваться" in m.text)
     help_datas = [b.callback_data for row in help_msg.reply_markup.inline_keyboard for b in row]
     assert "tg_link:code" in help_datas
+    assert "руководитель" in help_msg.text and "сотрудник" not in help_msg.text.lower()
+    assert "/tasks" not in help_msg.text
 
     asyncio.run(up.send_callback(up.callback(new_user, "tg_link:code")))
     code_msg = next(
@@ -255,6 +265,42 @@ def test_private_commands_and_role_selection(env):
 
     asyncio.run(up.send_message(up.private_message(9999, "привет")))
     assert any("Сначала нажмите /start" in m.text for m in session.messages_to(9999))
+
+
+def test_help_and_commands_are_role_specific(env):
+    _, _, session, up = env
+    manager_tg, executor_tg = 7103, 7104
+    seed_manager_executor(manager_id=manager_tg, executor_id=executor_tg)
+
+    asyncio.run(up.send_message(up.private_message(executor_tg, "/help")))
+    e_help = next(
+        m for m in reversed(session.messages_to(executor_tg))
+        if "Как пользоваться" in m.text
+    )
+    assert "сотрудник" in e_help.text
+    assert "руководитель" not in e_help.text.lower()
+    assert "/task " not in e_help.text
+
+    asyncio.run(up.send_message(up.private_message(executor_tg, "/task тест")))
+    assert any(
+        "только руководителю" in m.text for m in session.messages_to(executor_tg)
+    )
+    asyncio.run(up.send_message(up.private_message(manager_tg, "/tasks")))
+    assert any(
+        "только сотруднику" in m.text for m in session.messages_to(manager_tg)
+    )
+
+    new_exec = 7105
+    asyncio.run(up.send_message(up.private_message(new_exec, "/start")))
+    asyncio.run(up.send_callback(up.callback(new_exec, "role:executor")))
+    exec_cmd = next(
+        m
+        for m in session._method_calls("SetMyCommands")
+        if getattr(m.scope, "chat_id", None) == new_exec
+    )
+    assert [c.command for c in exec_cmd.commands] == [
+        "start", "tasks", "web", "help", "cancel"
+    ]
 
 
 def test_demo_command_and_all_buttons(env):
@@ -381,7 +427,7 @@ def test_draft_confirm_and_task_accept_flow(env, monkeypatch):
         assert task.status == TaskStatus.pending_acceptance
         assert task.submitted_result == "Прайс готов, смотрите PDF"
     acceptance = next(
-        m for m in session.messages_to(manager_tg) if "Исполнитель сдал результат" in m.text
+        m for m in session.messages_to(manager_tg) if "Сотрудник сдал результат" in m.text
     )
     acc_datas = [b.callback_data for row in acceptance.reply_markup.inline_keyboard for b in row]
     assert {f"task:accept:{task_id}", f"task:rework:{task_id}"} <= set(acc_datas)
@@ -418,7 +464,7 @@ def test_blocker_manager_actions_and_rework(env, monkeypatch):
     with session_scope() as db:
         assert db.get(Task, blocker_task_id).status == TaskStatus.blocked
         assert db.query(TaskProof).count() == 1
-    alert = next(m for m in session.messages_to(manager_tg) if "Препятствие у исполнителя" in m.text)
+    alert = next(m for m in session.messages_to(manager_tg) if "Препятствие у сотрудника" in m.text)
     assert "Жду доступ к складу" in alert.text
     mg_datas = [b.callback_data for row in alert.reply_markup.inline_keyboard for b in row]
     assert {
@@ -436,7 +482,7 @@ def test_blocker_manager_actions_and_rework(env, monkeypatch):
     asyncio.run(up.send_callback(up.callback(manager_tg, f"mg:message:{blocker_task_id}")))
     asyncio.run(up.send_message(up.private_message(manager_tg, "Позвони Олегу", username="boss")))
     assert any("Позвони Олегу" in m.text for m in session.messages_to(executor_tg))
-    assert any("Переслал исполнителю" in m.text for m in session.messages_to(manager_tg))
+    assert any("Переслал сотруднику" in m.text for m in session.messages_to(manager_tg))
 
     asyncio.run(up.send_callback(up.callback(manager_tg, f"mg:remind:{blocker_task_id}")))
     asyncio.run(
@@ -536,7 +582,7 @@ def test_manager_as_executor_submit_and_manager_message(env, monkeypatch):
         assert db.get(Task, own_task_id).status == TaskStatus.pending_acceptance
         assert db.get(Task, own_task_id).submitted_result == "Партия на складе"
     assert any(
-        "Исполнитель сдал результат" in m.text for m in session.messages_to(manager_tg)
+        "Сотрудник сдал результат" in m.text for m in session.messages_to(manager_tg)
     )
 
 
@@ -660,3 +706,15 @@ def test_group_commands_work_with_bot_mention(env, monkeypatch):
     asyncio.run(up.send_message(task_msg))
     with session_scope() as db:
         assert db.query(TaskDraft).count() == 1
+
+    sasha_msg = Message(
+        message_id=3, date=datetime.now(timezone.utc), chat=group_chat,
+        from_user=up.tg_user(7504, "sasha"),
+        text="/task@synq_agent_bot сделай отчёт",
+    ).as_(bot)
+    asyncio.run(up.send_message(sasha_msg))
+    with session_scope() as db:
+        assert db.query(TaskDraft).count() == 1
+    assert any(
+        "только руководителю" in m.text for m in session.messages_to(-100888)
+    )

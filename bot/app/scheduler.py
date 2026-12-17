@@ -61,7 +61,7 @@ async def send_checkins(
             telegram_id,
             text,
             checkin_keyboard(task_id),
-            slot=f"task:{task_id}",
+            slot=f"notice:checkin:{task_id}",
         ):
             sent += 1
     if sent:

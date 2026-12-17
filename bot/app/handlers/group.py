@@ -5,6 +5,7 @@ import logging
 from uuid import UUID
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
 from aiogram.types import ChatMemberUpdated, Message
 
@@ -29,7 +30,7 @@ router = Router(name="group")
 
 
 @router.my_chat_member(F.chat.type.in_({"group", "supergroup"}))
-async def on_my_chat_member(event: ChatMemberUpdated) -> None:
+async def on_my_chat_member(event: ChatMemberUpdated, bot: Bot) -> None:
     if event.new_chat_member.status not in ("member", "administrator"):
         return
     inviter = event.from_user
@@ -49,6 +50,10 @@ async def on_my_chat_member(event: ChatMemberUpdated) -> None:
             title=event.chat.title,
             manager_id=manager.id,
         )
+    try:
+        await bot.send_message(event.chat.id, GROUP_HELP)
+    except TelegramAPIError as exc:
+        logger.warning("Не смог отправить справку в группу %s: %s", event.chat.id, exc)
 
 
 def _with_reply_context(message: Message, text: str) -> str:
@@ -93,7 +98,7 @@ async def _flush_group(
         logger.exception("Ошибка обработки группового сообщения")
 
 
-GROUP_HELP = (
+GROUP_HELP_MANAGER = (
     "📋 Команды в группе\n\n"
     "/task <текст> — создать поручение из текста или ответом на сообщение\n"
     "/help — эта справка\n"
@@ -101,6 +106,16 @@ GROUP_HELP = (
     "Поручения также ловлю из сообщений с @упоминанием, алиасом или словами "
     "«сделай», «подготовь», «задача», «дедлайн»."
 )
+
+GROUP_HELP_EXECUTOR = (
+    "📋 Команды в группе\n\n"
+    "/help — эта справка\n"
+    "/cancel — отменить ожидание\n\n"
+    "Задачи ставит руководитель. Ваши задачи и сдача результата — в личке "
+    "с ботом: /tasks."
+)
+
+GROUP_HELP = GROUP_HELP_MANAGER
 
 
 def _group_context(message: Message):
@@ -118,7 +133,11 @@ def _group_context(message: Message):
 async def cmd_group_help(message: Message, bot: Bot) -> None:
     if message.from_user is None or _group_context(message) is None:
         return
-    await ui.send_group(bot, message.chat.id, GROUP_HELP, user_id=message.from_user.id)
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, message.from_user.id)
+        role = user.role if user else UserRole.executor
+    text = GROUP_HELP_MANAGER if role == UserRole.manager else GROUP_HELP_EXECUTOR
+    await ui.send_group(bot, message.chat.id, text, user_id=message.from_user.id)
 
 
 @router.message(Command("cancel"), F.chat.type.in_({"group", "supergroup"}))
@@ -132,16 +151,22 @@ async def cmd_group_cancel(message: Message, bot: Bot) -> None:
     key = (message.chat.id, message.from_user.id)
     pipeline.buffer.clear(key)
     pipeline.debouncer.cancel(key)
+    cancelled = False
     with session_scope() as session:
-        clear_pending_action(session, manager_id)
-        draft = get_active_draft_for_manager(session, manager_id)
-        cancelled = draft is not None
-        if draft is not None:
-            draft.status = DraftStatus.cancelled
         user = get_user_by_telegram_id(session, message.from_user.id)
+        is_manager = user is not None and user.role == UserRole.manager
+        if is_manager:
+            clear_pending_action(session, manager_id)
+            draft = get_active_draft_for_manager(session, manager_id)
+            cancelled = draft is not None
+            if draft is not None:
+                draft.status = DraftStatus.cancelled
         if user is not None:
             clear_pending_action(session, user.id)
-    text = "❌ Черновик отменён." if cancelled else "Нечего отменять."
+    if is_manager:
+        text = "❌ Черновик отменён." if cancelled else "Нечего отменять."
+    else:
+        text = "Ожидание отменено."
     await ui.send_group(bot, message.chat.id, text, user_id=message.from_user.id)
 
 
@@ -152,6 +177,16 @@ async def cmd_group_task(message: Message, bot: Bot) -> None:
     ctx = _group_context(message)
     if ctx is None:
         return
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, message.from_user.id)
+        if user is not None and user.role != UserRole.manager:
+            await ui.send_group(
+                bot,
+                message.chat.id,
+                "Команда /task доступна только руководителю.",
+                user_id=message.from_user.id,
+            )
+            return
     manager_id, team_chat_id = ctx
     parts = (message.text or "").split(maxsplit=1)
     body = parts[1].strip() if len(parts) > 1 else ""

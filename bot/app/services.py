@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     DraftStatus,
     PendingAction,
+    PendingContent,
     ProofKind,
     Task,
     TaskDraft,
@@ -370,6 +371,54 @@ def get_active_task_for_executor(session: Session, executor_id: UUID) -> Task | 
     )
 
 
+def get_active_tasks_for_executor(session: Session, executor_id: UUID) -> list[Task]:
+    """Все незакрытые задачи исполнителя, ближайшие по сроку сверху."""
+    return list(
+        session.scalars(
+            select(Task)
+            .where(
+                Task.executor_id == executor_id,
+                Task.status.in_(
+                    [
+                        TaskStatus.in_progress,
+                        TaskStatus.blocked,
+                        TaskStatus.pending_acceptance,
+                    ]
+                ),
+            )
+            .order_by(Task.deadline)
+        )
+    )
+
+
+def request_deadline_change(
+    session: Session, task: Task, *, new_deadline: datetime, reason: str
+) -> None:
+    task.requested_deadline = new_deadline
+    task.request_reason = reason or None
+    session.flush()
+
+
+def approve_deadline_change(
+    session: Session, task: Task
+) -> tuple[datetime, datetime] | None:
+    if task.requested_deadline is None:
+        return None
+    old = task.deadline
+    task.deadline = task.requested_deadline
+    task.checkin_sent_at = None
+    task.requested_deadline = None
+    task.request_reason = None
+    session.flush()
+    return old, task.deadline
+
+
+def reject_deadline_change(session: Session, task: Task) -> None:
+    task.requested_deadline = None
+    task.request_reason = None
+    session.flush()
+
+
 def shift_deadline(session: Session, task: Task, *, days: int) -> datetime:
     task.deadline = task.deadline + timedelta(days=days)
     # Новый срок — новый чек-ин.
@@ -428,6 +477,56 @@ def pop_pending_action(session: Session, user_id: UUID) -> tuple[str, UUID] | No
     if datetime.now(timezone.utc) - created_at > PENDING_ACTION_TTL:
         return None
     return action, task_id
+
+
+def set_pending_content(
+    session: Session,
+    *,
+    user_id: UUID,
+    action: str,
+    text: str,
+    kind: ProofKind,
+    file_id: str | None = None,
+) -> None:
+    """Запомнить контент до выбора задачи; одно ожидание на пользователя."""
+    for row in session.scalars(
+        select(PendingContent).where(PendingContent.user_id == user_id)
+    ):
+        session.delete(row)
+    session.add(
+        PendingContent(
+            user_id=user_id,
+            action=action,
+            text=text,
+            kind=kind.value,
+            file_id=file_id,
+        )
+    )
+    session.flush()
+
+
+def pop_pending_content(
+    session: Session, user_id: UUID
+) -> tuple[str, str, ProofKind, str | None] | None:
+    row = session.scalar(
+        select(PendingContent)
+        .where(PendingContent.user_id == user_id)
+        .order_by(PendingContent.id.desc())
+    )
+    if row is None:
+        return None
+    action, text, kind, file_id, created_at = (
+        row.action,
+        row.text or "",
+        ProofKind(row.kind),
+        row.file_id,
+        row.created_at,
+    )
+    session.delete(row)
+    session.flush()
+    if datetime.now(timezone.utc) - created_at > PENDING_ACTION_TTL:
+        return None
+    return action, text, kind, file_id
 
 
 TELEGRAM_LINK_CODE_TTL = timedelta(hours=1)

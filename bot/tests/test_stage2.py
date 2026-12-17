@@ -579,6 +579,11 @@ def test_task_command_forces_parsing_without_classifier(monkeypatch):
 
 
 def test_task_command_without_text_asks_for_text():
+    with session_scope() as db:
+        upsert_user(
+            db, telegram_id=1, username="boss", full_name="Босс",
+            role=UserRole.manager,
+        )
     bot = FakeBot()
     message = SimpleNamespace(
         chat=SimpleNamespace(id=1, type="private"),

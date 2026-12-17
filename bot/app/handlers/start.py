@@ -2,8 +2,14 @@
 from __future__ import annotations
 
 from aiogram import Bot, F, Router
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeChat,
+    CallbackQuery,
+    Message,
+)
 
 from app import ui
 from app.database import session_scope
@@ -20,36 +26,78 @@ router = Router(name="private_start")
 
 ROLE_TITLES = {
     UserRole.manager: "Руководитель",
-    UserRole.executor: "Исполнитель",
+    UserRole.executor: "Сотрудник",
 }
 
 ONBOARDING_TEXT = (
     "👋 Привет! Я ИИ-ассистент по поручениям.\n\n"
     "Выберите свою роль — от неё зависит, какие действия вам доступны:\n"
     "• 👔 Руководитель — ставит задачи и подтверждает результаты;\n"
-    "• 🛠 Исполнитель — получает задачи и сдаёт результат."
+    "• 🛠 Сотрудник — получает задачи и сдаёт результат."
 )
 
-HELP_TEXT = (
-    "📋 Как пользоваться\n\n"
-    "1. Выберите роль командой /start.\n"
-    "2. Пришлите поручение текстом или голосовым — я соберу карточку на подтверждение. "
-    "Если не распознал, пришлите командой /task <текст>.\n"
-    "3. Добавьте меня в рабочий групповой чат — поручения из переписки я буду "
-    "ловить и присылать вам на подтверждение в личку.\n"
-    "4. Важно: в BotFather отключите Group Privacy (/setprivacy → Disable), "
-    "иначе я не вижу сообщения группы.\n\n"
-    "Команды: /start — профиль и роль, /task — создать поручение, "
-    "/help — эта справка."
+HELP_MANAGER = (
+    "📋 Как пользоваться — руководитель\n\n"
+    "• Пришлите поручение текстом или голосом — соберу карточку и попрошу подтвердить.\n"
+    "• Не распознал — /task <текст> или ответьте /task на сообщение.\n"
+    "• В группе ловлю поручения по @упоминанию и словам «сделай», «задача», «дедлайн»; "
+    "карточку пришлю в личку.\n"
+    "• /web — открыть веб-кабинет.\n\n"
+    "Команды: /start, /task, /web, /help, /cancel.\n"
+    "Для групп: в BotFather отключите Group Privacy (/setprivacy → Disable)."
 )
+
+HELP_EXECUTOR = (
+    "📋 Как пользоваться — сотрудник\n\n"
+    "• /tasks — мои задачи; откройте карточку и выберите действие.\n"
+    "• Сдать: кнопка «Сдать результат» или просто файл/фото/текст «готово».\n"
+    "• Вопрос, перенос, пауза — кнопки в карточке или в чек-ине.\n"
+    "• /web — открыть веб-кабинет.\n\n"
+    "Команды: /start, /tasks, /web, /help, /cancel."
+)
+
+ROLE_COMMANDS = {
+    UserRole.manager: [
+        BotCommand(command="start", description="Профиль и выбор роли"),
+        BotCommand(command="task", description="Создать поручение из текста"),
+        BotCommand(command="web", description="Открыть веб-кабинет"),
+        BotCommand(command="help", description="Справка"),
+        BotCommand(command="cancel", description="Отменить черновик"),
+    ],
+    UserRole.executor: [
+        BotCommand(command="start", description="Профиль и выбор роли"),
+        BotCommand(command="tasks", description="Мои активные задачи"),
+        BotCommand(command="web", description="Открыть веб-кабинет"),
+        BotCommand(command="help", description="Справка"),
+        BotCommand(command="cancel", description="Отменить ожидание"),
+    ],
+}
+
+
+async def apply_role_commands(bot: Bot, chat_id: int, role: UserRole) -> None:
+    """Ставит персональное меню команд Telegram под роль пользователя."""
+    setter = getattr(bot, "set_my_commands", None)
+    if setter is None:
+        return
+    try:
+        await setter(
+            ROLE_COMMANDS[role],
+            scope=BotCommandScopeChat(chat_id=chat_id),
+        )
+    except TelegramAPIError:
+        pass
 
 
 def welcome_text(user: User) -> str:
     role_title = ROLE_TITLES.get(user.role, user.role.value)
+    if user.role == UserRole.manager:
+        hint = "Добавьте меня в рабочий чат или пришлите поручение в личку."
+    else:
+        hint = "Ваши задачи — /tasks. Сдать результат можно кнопкой в карточке или файлом/фото/текстом."
     return (
         f"✅ Вы в системе, {user.full_name}.\n"
         f"Ваша роль: {role_title}.\n\n"
-        "Добавьте меня в рабочий чат или пришлите поручение в личку."
+        f"{hint}"
     )
 
 
@@ -62,7 +110,10 @@ async def cmd_start(message: Message, bot: Bot) -> None:
         user = get_user_by_telegram_id(session, tg_user.id)
         has_user = user is not None
         text = welcome_text(user) if user else ONBOARDING_TEXT
+        role = user.role if user else None
 
+    if role is not None:
+        await apply_role_commands(bot, message.chat.id, role)
     await ui.send_private(
         bot,
         message.chat.id,
@@ -98,6 +149,7 @@ async def choose_role(callback: CallbackQuery, bot: Bot) -> None:
         )
         text = welcome_text(user)
 
+    await apply_role_commands(bot, callback.from_user.id, role)
     await callback.answer(f"Роль сохранена: {ROLE_TITLES[role]}")
     try:
         await bot.edit_message_text(
@@ -121,7 +173,7 @@ async def _send_link_code(bot: Bot, chat_id: int, telegram_id: int) -> None:
         f"{code}\n\n"
         "Введите его на сайте в разделе «Telegram». "
         "Код действует 1 час и используется один раз.",
-        slot="notice",
+        slot="link",
     )
 
 
@@ -150,10 +202,26 @@ async def on_telegram_link_text(message: Message, bot: Bot) -> None:
 
 @router.message(Command("help"), F.chat.type == "private")
 async def cmd_help(message: Message, bot: Bot) -> None:
+    if message.from_user is None:
+        return
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, message.from_user.id)
+        role = user.role if user else None
+    if role is None:
+        await ui.send_private(
+            bot,
+            message.chat.id,
+            ONBOARDING_TEXT,
+            slot="menu",
+            reply_markup=role_keyboard(),
+        )
+        return
+    text = HELP_MANAGER if role == UserRole.manager else HELP_EXECUTOR
+    await apply_role_commands(bot, message.chat.id, role)
     await ui.send_private(
         bot,
         message.chat.id,
-        HELP_TEXT,
+        text,
         slot="menu",
         reply_markup=telegram_link_keyboard(),
     )

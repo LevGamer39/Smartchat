@@ -229,6 +229,22 @@ def format_deadline(value: datetime | None) -> str:
     return value.astimezone(ZoneInfo(config.BOT_TIMEZONE)).strftime("%d.%m.%Y %H:%M")
 
 
+_WEEKDAY_SHORT = ("пн", "вт", "ср", "чт", "пт", "сб", "вс")
+
+
+def format_deadline_short(value: datetime | None) -> str:
+    if value is None:
+        return "—"
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=ZoneInfo("UTC"))
+    local = value.astimezone(ZoneInfo(config.BOT_TIMEZONE))
+    return f"{_WEEKDAY_SHORT[local.weekday()]} {local.strftime('%H:%M')}"
+
+
+def format_deadline_diff(old: datetime, new: datetime) -> str:
+    return f"{format_deadline_short(old)} → {format_deadline_short(new)}"
+
+
 def _short(text: str | None, limit: int = 300) -> str:
     clean = " ".join((text or "").split())
     if len(clean) <= limit:
@@ -287,7 +303,7 @@ def _clarification_text(missing: list[str], extraction: Extraction) -> str:
                 "Укажите @username или пусть человек напишет боту /start."
             )
         else:
-            lines.append("Кому ставим задачу? Укажите @username исполнителя.")
+            lines.append("Кому ставим задачу? Укажите @username сотрудника.")
     if "deadline" in missing:
         lines.append("Какой дедлайн? Нужны дата и время.")
     if "expected_result" in missing:
@@ -314,7 +330,7 @@ def _preview_text(session, draft: TaskDraft) -> str:
         "📋 Проверьте поручение",
         "",
         f"Задача: {draft.title or '—'}",
-        f"Исполнитель: {_executor_label(session, draft)}",
+        f"Сотрудник: {_executor_label(session, draft)}",
         f"Дедлайн: {format_deadline(draft.deadline)}",
         f"Ожидали: {_short(draft.expected_result, 500) or '—'}",
     ]
@@ -460,10 +476,16 @@ async def process_text(
             return "not_found"
         manager_tg = manager.telegram_id
 
+    extraction = None
     if force_task:
         is_task, is_self_task = True, False
     else:
-        classification = await llm.classify(clean, context)
+        if hasattr(llm, "classify_and_extract"):
+            classification, extraction = await llm.classify_and_extract(
+                clean, context, now_iso()
+            )
+        else:
+            classification = await llm.classify(clean, context)
         is_task = (
             classification.is_task
             and classification.confidence >= config.CLASSIFIER_MIN_CONFIDENCE
@@ -472,7 +494,8 @@ async def process_text(
     if not is_task:
         return "ignored"
 
-    extraction = await llm.extract(clean, context, now_iso())
+    if extraction is None:
+        extraction = await llm.extract(clean, context, now_iso())
     return await _draft_from_extraction(
         bot,
         manager_id=manager_id,

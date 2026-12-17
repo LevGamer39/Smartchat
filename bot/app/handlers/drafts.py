@@ -98,11 +98,11 @@ async def on_draft_action(callback: CallbackQuery, bot: Bot) -> None:
                 )
                 return
             if executor is None:
-                await callback.answer("Исполнитель не найден.", show_alert=True)
+                await callback.answer("Сотрудник не найден.", show_alert=True)
                 return
             task = create_task_from_draft(session, draft)
             task_id = task.id
-            edit_text = "✅ Задача создана и отправлена исполнителю."
+            edit_text = "✅ Задача создана и отправлена сотруднику."
             answer_text = "Задача создана"
             result = "confirm"
             executor_tg = executor.telegram_id
@@ -126,6 +126,6 @@ async def on_draft_action(callback: CallbackQuery, bot: Bot) -> None:
             await pipeline.send_user_dm(
                 bot,
                 manager_tg,
-                "⚠️ Задача создана, но я не смог написать исполнителю в личку. "
+                "⚠️ Задача создана, но я не смог написать сотруднику в личку. "
                 "Попросите его нажать /start у бота.",
             )

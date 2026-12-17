@@ -4,11 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.database import SessionLocal, session_scope
+from app.database import session_scope
 from app.handlers import group, start
 from app.keyboards import role_keyboard, telegram_link_keyboard
 from app.middlewares import MemberSyncMiddleware
-from app.models import ProofKind, TaskStatus, TelegramLinkCode, User, UserRole
+from app.models import ProofKind, TaskStatus, TelegramLinkCode, UserRole
 from app.services import (
     TaskTransitionError,
     add_task_proof,
@@ -344,6 +344,15 @@ def test_alias_resolution_maps_alias_to_bot_user(session, monkeypatch):
     assert manager.id != resolved.id
 
 
+class _BotStub:
+    def __init__(self):
+        self.sent = []
+
+    async def send_message(self, chat_id, text, reply_markup=None):
+        self.sent.append((chat_id, text))
+        return SimpleNamespace(message_id=1)
+
+
 def test_group_add_registers_chat_and_manager():
     inviter = make_tg_user(600, username="Boss", first_name="Иван")
     event = SimpleNamespace(
@@ -351,8 +360,11 @@ def test_group_add_registers_chat_and_manager():
         from_user=inviter,
         new_chat_member=SimpleNamespace(status="administrator"),
     )
-    asyncio.run(group.on_my_chat_member(event))
+    bot = _BotStub()
+    asyncio.run(group.on_my_chat_member(event, bot))
 
+    assert bot.sent and bot.sent[0][0] == -100500
+    assert "Команды в группе" in bot.sent[0][1]
     with session_scope() as db:
         manager = get_user_by_telegram_id(db, 600)
         assert manager is not None and manager.role == UserRole.manager
@@ -368,7 +380,9 @@ def test_group_removal_does_not_register_chat():
         from_user=inviter,
         new_chat_member=SimpleNamespace(status="left"),
     )
-    asyncio.run(group.on_my_chat_member(event))
+    bot = _BotStub()
+    asyncio.run(group.on_my_chat_member(event, bot))
+    assert not bot.sent
     with session_scope() as db:
         assert get_team_chat(db, -100600) is None
 

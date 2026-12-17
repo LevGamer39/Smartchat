@@ -9,14 +9,16 @@ from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command
 from aiogram.types import Message
 
-from app import pipeline
+from app import config, pipeline, ui
 from app.database import session_scope
 from app.handlers import tasks
-from app.models import DraftStatus, UserRole
+from app.keyboards import tasks_list_keyboard
+from app.models import DraftStatus, TaskStatus, UserRole
 from app.services import (
     clear_pending_action,
     get_active_draft_for_manager,
     get_active_task_for_executor,
+    get_active_tasks_for_executor,
     get_draft_by_clarification_message,
     get_open_draft_for_manager,
     get_pending_action,
@@ -141,21 +143,36 @@ async def cmd_cancel(message: Message) -> None:
     with session_scope() as session:
         user = get_user_by_telegram_id(session, message.from_user.id)
         if user is None:
-            await message.answer("Сначала нажмите /start.")
+            await message.answer("Сначала нажмите /start, чтобы выбрать роль.")
             return
-        clear_pending_action(session, user.id)
-        draft = get_active_draft_for_manager(session, user.id)
-        if draft is None:
-            await message.answer("Нет активного черновика.")
-            return
-        draft.status = DraftStatus.cancelled
-    await message.answer("❌ Черновик отменён.")
+        if user.role == UserRole.manager:
+            clear_pending_action(session, user.id)
+            draft = get_active_draft_for_manager(session, user.id)
+            if draft is None:
+                await message.answer("Нет активного черновика.")
+                return
+            draft.status = DraftStatus.cancelled
+            text = "❌ Черновик отменён."
+        else:
+            had = get_pending_action(session, user.id) is not None
+            clear_pending_action(session, user.id)
+            text = "Ожидание отменено." if had else "Нечего отменять."
+    await message.answer(text)
 
 
 @router.message(Command("task"), F.chat.type == "private")
 async def cmd_task(message: Message, bot: Bot) -> None:
     if message.from_user is None:
         return
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, message.from_user.id)
+        if user is None:
+            await message.answer("Сначала нажмите /start, чтобы выбрать роль.")
+            return
+        if user.role != UserRole.manager:
+            await message.answer("Команда /task доступна только руководителю.")
+            return
+        manager_id = user.id
     parts = (message.text or "").split(maxsplit=1)
     body = parts[1].strip() if len(parts) > 1 else ""
     if not body and message.reply_to_message is not None:
@@ -163,12 +180,6 @@ async def cmd_task(message: Message, bot: Bot) -> None:
     if not body:
         await message.answer("Пришлите задачу: /task <текст> или ответьте /task на сообщение.")
         return
-    with session_scope() as session:
-        user = get_user_by_telegram_id(session, message.from_user.id)
-        if user is None:
-            await message.answer("Сначала нажмите /start, чтобы выбрать роль.")
-            return
-        manager_id = user.id
     key = (message.chat.id, message.from_user.id)
     await _show_progress(bot, key, message.chat.id, "⏳ Разбираю задачу...")
     try:
@@ -186,6 +197,79 @@ async def cmd_task(message: Message, bot: Bot) -> None:
         logger.exception("Ошибка принудительного разбора задачи")
         result = "error"
     await _finish_progress(bot, key, message.chat.id, result)
+
+
+@router.message(Command("tasks"), F.chat.type == "private")
+async def cmd_tasks(message: Message, bot: Bot) -> None:
+    if message.from_user is None:
+        return
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, message.from_user.id)
+        if user is None:
+            await message.answer("Сначала нажмите /start, чтобы выбрать роль.")
+            return
+        if user.role != UserRole.executor:
+            await message.answer("Команда /tasks доступна только сотруднику.")
+            return
+        tasks_rows = get_active_tasks_for_executor(session, user.id)
+        rows = [
+            (
+                task.id,
+                task.title,
+                task.status,
+                task.deadline,
+                task.expected_result,
+                task.rework_note,
+            )
+            for task in tasks_rows
+        ]
+        keyboard = tasks_list_keyboard(tasks_rows) if tasks_rows else None
+    if not rows:
+        await ui.send_private(
+            bot, message.chat.id, "Активных задач нет.", slot="notice"
+        )
+        return
+    icons = {
+        TaskStatus.in_progress: "🔵 В работе",
+        TaskStatus.blocked: "⏸ На паузе",
+        TaskStatus.pending_acceptance: "🟣 На приёмке",
+    }
+    lines = [f"📋 Мои активные задачи ({len(rows)})", ""]
+    for task_id, title, status, deadline, expected, rework_note in rows:
+        label = "🔴 На доработке" if rework_note else icons.get(status, status.value)
+        lines.append(
+            f"{label} • {title}\n"
+            f"  Срок: {pipeline.format_deadline(deadline)}\n"
+            f"  Ожидали: {pipeline._short(expected, 200)}"
+        )
+        if rework_note:
+            lines.append(f"  Правка: {pipeline._short(rework_note, 200)}")
+    lines.append("")
+    lines.append("Нажмите на задачу, чтобы открыть карточку с действиями.")
+    await ui.send_private(
+        bot,
+        message.chat.id,
+        "\n".join(lines),
+        slot="notice",
+        reply_markup=keyboard,
+    )
+
+
+@router.message(Command("web"), F.chat.type == "private")
+async def cmd_web(message: Message, bot: Bot) -> None:
+    if message.from_user is None:
+        return
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, message.from_user.id)
+    if user is None:
+        await message.answer("Сначала нажмите /start, чтобы выбрать роль.")
+        return
+    text = (
+        f"🌐 Веб-кабинет: {config.WEB_URL}"
+        if config.WEB_URL
+        else "Ссылка на веб-кабинет пока не настроена."
+    )
+    await ui.send_private(bot, message.chat.id, text, slot="notice")
 
 
 @router.message(F.chat.type == "private")
@@ -230,7 +314,10 @@ async def on_private_message(message: Message, bot: Bot) -> None:
     if role != UserRole.manager or (
         owns_task
         and draft_id is None
-        and (pending_action is None or pending_action in {"submit", "blocker"})
+        and (
+            pending_action is None
+            or pending_action in {"submit", "blocker", "question", "extension"}
+        )
     ):
         await tasks.on_executor_message(message, bot, user_id)
         return

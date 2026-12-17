@@ -11,18 +11,20 @@ from aiogram.types import (
     BotCommandScopeAllPrivateChats,
     BotCommandScopeDefault,
 )
+from sqlalchemy import select
 
 from app import config, pipeline
 from app import scheduler as task_scheduler
-from app.database import create_tables
+from app.database import create_tables, session_scope
 from app.handlers import demo, drafts, group, private, start, tasks
 from app.middlewares import MemberSyncMiddleware
+from app.models import User
 
-COMMANDS = [
+# Новый пользователь до выбора роли видит только /start и /help;
+# после выбора роли ставится персональное меню через start.apply_role_commands.
+DEFAULT_COMMANDS = [
     BotCommand(command="start", description="Профиль и выбор роли"),
-    BotCommand(command="task", description="Создать поручение из текста"),
     BotCommand(command="help", description="Справка"),
-    BotCommand(command="cancel", description="Отменить черновик"),
 ]
 
 GROUP_COMMANDS = [
@@ -54,11 +56,15 @@ async def main() -> None:
     try:
         await bot.delete_my_commands(scope=BotCommandScopeDefault())
         await bot.set_my_commands(
-            COMMANDS, scope=BotCommandScopeAllPrivateChats()
+            DEFAULT_COMMANDS, scope=BotCommandScopeAllPrivateChats()
         )
         await bot.set_my_commands(
             GROUP_COMMANDS, scope=BotCommandScopeAllGroupChats()
         )
+        with session_scope() as session:
+            users = list(session.scalars(select(User)))
+        for user in users:
+            await start.apply_role_commands(bot, user.telegram_id, user.role)
         task_scheduler.start(bot)
         await dp.start_polling(bot)
     finally:

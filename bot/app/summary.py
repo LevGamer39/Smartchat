@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -185,23 +185,159 @@ async def send_morning_summary(manager_id: UUID) -> bool:
             telegram_id,
             build_digest_text(digest),
             summary_keyboard(digest),
-            slot="summary",
+            slot="notice:summary",
         )
         is not None
     )
 
 
 async def broadcast_morning() -> int:
-    """Ежедневная рассылка сводки руководителям, у которых есть задачи."""
+    """Ежедневная рассылка: сводка руководителям, план дня сотрудникам."""
     with session_scope() as session:
         managers = session.query(User).filter(User.role == UserRole.manager).all()
-        ids = [
+        manager_ids = [
             manager.id
             for manager in managers
             if session.query(Task).filter(Task.manager_id == manager.id).first()
         ]
+        executor_ids = [
+            row[0]
+            for row in session.query(Task.executor_id)
+            .filter(
+                Task.status.in_(
+                    [
+                        TaskStatus.in_progress,
+                        TaskStatus.blocked,
+                        TaskStatus.pending_acceptance,
+                    ]
+                )
+            )
+            .distinct()
+            .all()
+        ]
     sent = 0
-    for manager_id in ids:
+    for manager_id in manager_ids:
         if await send_morning_summary(manager_id):
             sent += 1
+    for executor_id in executor_ids:
+        if await send_executor_plan(executor_id):
+            sent += 1
     return sent
+
+
+@dataclass
+class ExecutorPlan:
+    rework: list[tuple[Task, str]] = field(default_factory=list)
+    today: list[Task] = field(default_factory=list)
+    work: list[Task] = field(default_factory=list)
+    blocked: list[Task] = field(default_factory=list)
+
+    @property
+    def empty(self) -> bool:
+        return not (self.rework or self.today or self.work or self.blocked)
+
+
+def collect_executor_plan(
+    executor_id: UUID, *, now: datetime | None = None
+) -> ExecutorPlan:
+    now = now or datetime.now(timezone.utc)
+    tz = ZoneInfo(config.BOT_TIMEZONE)
+    local_today = now.astimezone(tz).date()
+    tomorrow = local_today + timedelta(days=1)
+    plan = ExecutorPlan()
+    with session_scope() as session:
+        tasks = (
+            session.query(Task)
+            .filter(
+                Task.executor_id == executor_id,
+                Task.status.in_(
+                    [
+                        TaskStatus.in_progress,
+                        TaskStatus.blocked,
+                        TaskStatus.pending_acceptance,
+                    ]
+                ),
+            )
+            .order_by(Task.deadline)
+            .all()
+        )
+        for task in tasks:
+            if task.status == TaskStatus.pending_acceptance:
+                continue
+            if task.status == TaskStatus.blocked:
+                plan.blocked.append(task)
+                continue
+            if task.rework_note:
+                plan.rework.append((task, task.rework_note))
+                continue
+            deadline = task.deadline
+            if deadline.tzinfo is None:
+                deadline = deadline.replace(tzinfo=timezone.utc)
+            if deadline.astimezone(tz).date() in {local_today, tomorrow}:
+                plan.today.append(task)
+            else:
+                plan.work.append(task)
+    return plan
+
+
+def build_executor_plan_text(
+    plan: ExecutorPlan, *, now: datetime | None = None
+) -> str:
+    now = now or datetime.now(timezone.utc)
+    local = now.astimezone(ZoneInfo(config.BOT_TIMEZONE))
+    lines = [f"☀️ ПЛАН ДНЯ • {local.strftime('%d.%m.%Y')}", ""]
+
+    lines.append("🔴 ВЕРНУЛИ НА ДОРАБОТКУ")
+    if plan.rework:
+        for task, note in plan.rework[:BLOCK_LIMIT]:
+            lines.append(f"• {task.title}\n  Правка: {_short(note)}")
+    else:
+        lines.append("• нет")
+    lines.append("")
+
+    lines.append("🟡 ГОРИТ СЕГОДНЯ / ЗАВТРА")
+    if plan.today:
+        for task in plan.today[:BLOCK_LIMIT]:
+            lines.append(f"• {task.title} — до {format_deadline(task.deadline)}")
+    else:
+        lines.append("• нет")
+    lines.append("")
+
+    lines.append("🔵 В РАБОТЕ")
+    if plan.work:
+        for task in plan.work[:BLOCK_LIMIT]:
+            lines.append(f"• {task.title} — до {format_deadline(task.deadline)}")
+    else:
+        lines.append("• нет")
+
+    if plan.blocked:
+        lines.append("")
+        lines.append("⏸ НА ПАУЗЕ")
+        for task in plan.blocked[:BLOCK_LIMIT]:
+            lines.append(f"• {task.title} — до {format_deadline(task.deadline)}")
+
+    return "\n".join(lines)
+
+
+async def send_executor_plan(executor_id: UUID) -> bool:
+    """Отправить сотруднику план дня (cron 09:00)."""
+    if _bot is None:
+        logger.warning("План дня не отправлен: бот ещё не инициализирован")
+        return False
+    plan = collect_executor_plan(executor_id)
+    if plan.empty:
+        return False
+    with session_scope() as session:
+        executor = session.get(User, executor_id)
+        telegram_id = executor.telegram_id if executor else None
+    if telegram_id is None:
+        return False
+    return (
+        await send_user_dm(
+            _bot,
+            telegram_id,
+            build_executor_plan_text(plan),
+            slot="notice:plan",
+        )
+        is not None
+    )

@@ -119,6 +119,11 @@ class Task(Base):
     submitted_result = Column(Text, nullable=True)
     # Когда отправили чек-ин исполнителю, чтобы не слать его повторно.
     checkin_sent_at = Column(DateTime(timezone=True), nullable=True)
+    # Запрос исполнителя на перенос срока (ждёт решения руководителя).
+    requested_deadline = Column(DateTime(timezone=True), nullable=True)
+    request_reason = Column(Text, nullable=True)
+    # Комментарий руководителя при возврате на доработку (сбрасывается при сдаче).
+    rework_note = Column(Text, nullable=True)
 
     status = Column(
         SAEnum(TaskStatus, name="bot_task_status"),
@@ -236,6 +241,25 @@ class PendingAction(Base):
         nullable=False,
     )
     action = Column(String(32), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+
+class PendingContent(Base):
+    """Контент сотрудника, ждущий выбора задачи (переживает рестарт бота)."""
+
+    __tablename__ = "bot_pending_contents"
+
+    id = uuid_pk()
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("bot_users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    action = Column(String(32), nullable=False)
+    text = Column(Text, nullable=True)
+    kind = Column(String(16), nullable=False, default=ProofKind.text.value)
+    file_id = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 

@@ -66,6 +66,8 @@ SCHEDULER_INTERVAL_SECONDS = _int("SCHEDULER_INTERVAL_SECONDS", 300)
 
 # Этап 4: Mini App для кнопки «Фокус-панель» (пусто — кнопки нет).
 WEBAPP_URL = _str("WEBAPP_URL")
+# Ссылка на веб-кабинет для кнопки «Открыть на сайте» и команды /web.
+WEB_URL = _str("WEB_URL") or _str("APP_URL")
 MORNING_SUMMARY_HOUR = _int("MORNING_SUMMARY_HOUR", 9)
 
 
