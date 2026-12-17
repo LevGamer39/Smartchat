@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="SmartChat API", lifespan=lifespan)
+app = FastAPI(title="SynQ API", lifespan=lifespan)
 
 # CORS нужен только при отдельном origin фронта (Vite и т.п.); продовый
 # домен берётся из APP_URL, локальные адреса нужны для разработки.
@@ -117,6 +117,16 @@ BOT_PAGES = {
     for name in ("request", "voice", "ok", "remind", "delay", "submit")
 }
 
+ROOT_FILES = {
+    "favicon.ico": "image/x-icon",
+    "favicon.svg": "image/svg+xml",
+    "favicon-96x96.png": "image/png",
+    "apple-touch-icon.png": "image/png",
+    "web-app-manifest-192x192.png": "image/png",
+    "web-app-manifest-512x512.png": "image/png",
+    "site.webmanifest": "application/manifest+json",
+}
+
 
 def serve_page(relative_path: str, status_code: int = status.HTTP_200_OK) -> FileResponse:
     target = os.path.join(FRONTEND_DIR, relative_path)
@@ -160,6 +170,11 @@ def task_detail(task_id: str) -> FileResponse:
 
 @app.get("/{page}")
 def page(page: str) -> FileResponse:
+    if page in ROOT_FILES:
+        target = os.path.join(FRONTEND_DIR, page)
+        if not os.path.isfile(target):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        return FileResponse(target, media_type=ROOT_FILES[page])
     target = PAGES.get(page)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)

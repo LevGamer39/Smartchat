@@ -1,7 +1,7 @@
 services:
   ollama:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
-    container_name: smartchat_ollama
+    container_name: synq_ollama
     restart: unless-stopped
     environment:
       OLLAMA_KEEP_ALIVE: "-1"
@@ -12,12 +12,12 @@ services:
     expose:
       - "11434"
     networks:
-      - smartchat_net
+      - synq_net
 
   # Одноразовая загрузка модели при OLLAMA_AUTO_PULL=true.
   ollama-init:
     image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
-    container_name: smartchat_ollama_init
+    container_name: synq_ollama_init
     restart: "no"
     environment:
       OLLAMA_HOST: http://ollama:11434
@@ -38,13 +38,13 @@ services:
     depends_on:
       - ollama
     networks:
-      - smartchat_net
+      - synq_net
 
   bot:
     build:
       context: ./bot
       dockerfile: Dockerfile
-    container_name: smartchat_bot
+    container_name: synq_bot
     restart: unless-stopped
     depends_on:
       db:
@@ -56,40 +56,40 @@ services:
     env_file:
       - .env
     environment:
-      DB_HOST: smartchat_db
+      DB_HOST: synq_db
       DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-smartchat}
+      DB_NAME: ${DB_NAME:-synq}
       OLLAMA_URL: http://ollama:11434
     volumes:
       - ./bot/data:/app/data
     networks:
-      - smartchat_net
+      - synq_net
 
   db:
     # 18+ нужен для uuidv7() в DEFAULT id-колонок.
     image: postgres:18
-    container_name: smartchat_db
+    container_name: synq_db
     env_file: ".env"
     ports:
       - "127.0.0.1:5432:5432"
     environment:
-      POSTGRES_DB: ${DB_NAME:-smartchat}
+      POSTGRES_DB: ${DB_NAME:-synq}
       POSTGRES_USER: ${DB_USER:-user}
       POSTGRES_PASSWORD: ${DB_PASS:?db password must be set}
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-user} -d ${DB_NAME:-smartchat}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-user} -d ${DB_NAME:-synq}"]
       interval: 10s
       timeout: 5s
       retries: 5
     restart: unless-stopped
     networks:
-      - smartchat_net
+      - synq_net
     volumes:
       - ./pg_data:/var/lib/postgresql
 
   backend:
     build: ./backend
-    container_name: smartchat_backend
+    container_name: synq_backend
     restart: unless-stopped
     depends_on:
       db:
@@ -99,12 +99,12 @@ services:
     env_file:
       - .env
     environment:
-      DB_HOST: smartchat_db
+      DB_HOST: synq_db
       DB_PORT: 5432
-      DB_NAME: ${DB_NAME:-smartchat}
+      DB_NAME: ${DB_NAME:-synq}
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
-      SMTP_FROM: ${SMTP_FROM:-SmartChat <noreply@smartchat.local>}
+      SMTP_FROM: ${SMTP_FROM:-SynQ <noreply@synq.local>}
       APP_URL: ${APP_URL:-http://127.0.0.1:8000}
     volumes:
       # app/main.py ищет страницы в ../../frontend, в образе это /frontend.
@@ -113,13 +113,13 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     networks:
-      - smartchat_net
+      - synq_net
 
   # ─── ddns: временно отключён ───────────────────────────────────────────────
   #
   # ddns:
   #   image: favonia/cloudflare-ddns:1
-  #   container_name: smartchat_ddns
+  #   container_name: synq_ddns
   #   restart: unless-stopped
   #   cap_drop: [all]
   #   read_only: true
@@ -130,11 +130,11 @@ services:
   #     - PROXIED=false
   #     - IP4_PROVIDER=url:https://api64.ipify.org
   #     - IP6_PROVIDER=none
-  #   networks: [smartchat_net]
+  #   networks: [synq_net]
   #
   nginx:
     build: ./nginx
-    container_name: smartchat_nginx
+    container_name: synq_nginx
     restart: unless-stopped
     ports:
       - "80:80"
@@ -151,11 +151,11 @@ services:
       backend:
         condition: service_started
     networks:
-      - smartchat_net
+      - synq_net
 
   certbot:
     image: certbot/certbot
-    container_name: smartchat_certbot
+    container_name: synq_certbot
     restart: unless-stopped
     volumes:
       - ./nginx/certbot/conf:/etc/letsencrypt
@@ -167,11 +167,11 @@ services:
                sleep 12h;
              done"
     networks:
-      - smartchat_net
+      - synq_net
 
   mailpit:
     image: axllent/mailpit:latest
-    container_name: smartchat_mailpit
+    container_name: synq_mailpit
     restart: unless-stopped
     environment:
       - MP_WEBROOT=/mailpit/
@@ -179,11 +179,11 @@ services:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
     networks:
-      - smartchat_net
+      - synq_net
 
 volumes:
   ollama_data:
 
 networks:
-  smartchat_net:
+  synq_net:
     driver: bridge

@@ -1,4 +1,4 @@
-# SmartChat
+# SynQ
 
 ИИ-ассистент руководителя и трекер поручений: Telegram-бот (`bot/`) принимает
 текст, пересланные сообщения и голосовые, сам создаёт карточки поручений и ведёт
@@ -130,15 +130,15 @@ docker compose exec nginx nginx -s reload
 | Переменная | Значение |
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | токен бота от BotFather (обязателен для бота) |
-| `DB_USER`, `DB_PASS`, `DB_NAME` | пользователь, пароль и имя БД PostgreSQL; для `db` из compose используются при создании БД (например `user`, `change-me`, `smartchat`). Пароль обязателен. |
+| `DB_USER`, `DB_PASS`, `DB_NAME` | пользователь, пароль и имя БД PostgreSQL; для `db` из compose используются при создании БД (например `user`, `change-me`, `synq`). Пароль обязателен. |
 | `SECRET_KEY` | подпись JWT веб-кабинета, случайная строка от 32 символов. Вне `DEBUG=true` без неё backend не стартует. |
-| `SMTP_FROM` | адрес отправителя писем, например `SmartChat <noreply@smartchat.local>` |
+| `SMTP_FROM` | адрес отправителя писем, например `SynQ <noreply@synq.local>` |
 
 ### Подключение к БД и прочее
 
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
-| `DB_HOST`, `DB_PORT` | `localhost`, `5432` | адрес PostgreSQL; в compose для `bot`/`backend` переопределяется на `smartchat_db` |
+| `DB_HOST`, `DB_PORT` | `localhost`, `5432` | адрес PostgreSQL; в compose для `bot`/`backend` переопределяется на `synq_db` |
 | `DATABASE_URL` | — | полный URL (`postgresql://...` или `postgresql+psycopg://...`); если задан, перекрывает `DB_*` |
 | `BOT_TIMEZONE` | `Europe/Moscow` | часовой пояс дедлайнов и утренней сводки бота |
 | `OLLAMA_URL`, `OLLAMA_MODEL` | `http://localhost:11434`, `qwen3:1.7b-q8_0` | LLM; в compose `OLLAMA_URL` = `http://ollama:11434` |

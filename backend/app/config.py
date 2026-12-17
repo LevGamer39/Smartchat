@@ -43,7 +43,7 @@ DB_USER = _str("DB_USER", "user")
 DB_PASS = _str("DB_PASS", "")
 DB_HOST = _str("DB_HOST", "localhost")
 DB_PORT = _int("DB_PORT", 5432)
-DB_NAME = _str("DB_NAME", "smartchat")
+DB_NAME = _str("DB_NAME", "synq")
 
 
 def build_database_url() -> str:
@@ -87,7 +87,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 # ─── Почта (Mailpit) ──────────────────────────────────────────────────────────
 SMTP_HOST = _str("SMTP_HOST", "localhost")
 SMTP_PORT = _int("SMTP_PORT", 1025)
-SMTP_FROM = _str("SMTP_FROM", "SmartChat <noreply@smartchat.local>")
+SMTP_FROM = _str("SMTP_FROM", "SynQ <noreply@synq.local>")
 
 # SECRET_KEY нужен для подписи JWT. В разработке допустим встроенный ключ,
 # в проде — только значение из окружения: иначе токены переживут рестарт

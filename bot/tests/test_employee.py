@@ -320,9 +320,9 @@ def test_tasks_and_web_commands(monkeypatch):
     card_datas = [b.callback_data for row in card.reply_markup.inline_keyboard for b in row]
     assert f"task:submit:{task_id}" in card_datas and f"task:ack:{task_id}" in card_datas
 
-    monkeypatch.setattr(config, "WEB_URL", "https://smartchat.example")
+    monkeypatch.setattr(config, "WEB_URL", "https://synq.example")
     asyncio.run(private.cmd_web(message, bot))
-    assert any("https://smartchat.example" in m.text for m in bot.sent)
+    assert any("https://synq.example" in m.text for m in bot.sent)
 
 
 def test_combined_classify_and_extract_parses_json():

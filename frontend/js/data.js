@@ -1,6 +1,6 @@
 // Данные страниц: /api/bootstrap, форматирование дат и общие подписи.
 const API = '/api'
-const tokenKey = 'smartchat.token'
+const tokenKey = 'synq.token'
 let token = localStorage.getItem(tokenKey)
 
 const state = {user: null, tasks: [], team: [], projects: [], notes: [], updatedAt: null, draft: undefined}
@@ -80,10 +80,10 @@ async function bootstrap() {
 }
 
 function loadMessages() {
-  try { return JSON.parse(sessionStorage.getItem('smartchat.messages')) || [] } catch { return [] }
+  try { return JSON.parse(sessionStorage.getItem('synq.messages')) || [] } catch { return [] }
 }
 function saveMessages() {
-  try { sessionStorage.setItem('smartchat.messages', JSON.stringify(state.messages)) } catch {}
+  try { sessionStorage.setItem('synq.messages', JSON.stringify(state.messages)) } catch {}
 }
 
 const kaliningrad = {timeZone: 'Europe/Kaliningrad'}

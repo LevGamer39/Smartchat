@@ -17,7 +17,7 @@ switchAccount.addEventListener('click',()=>{
 
 async function confirmEmail(){
  if(!confirmToken){error.textContent='Ссылка недействительна или истекла.';return}
- if(!localStorage.getItem('smartchat.token')){
+ if(!localStorage.getItem('synq.token')){
   location.replace(loginUrl())
   return
  }

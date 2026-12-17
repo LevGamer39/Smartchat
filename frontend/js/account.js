@@ -96,7 +96,7 @@ function ui(key){
    if(!u.email)return notice('Смена пароля','Сначала добавьте и подтвердите почту в разделе «Почта».')
    return edit(key,'Смена пароля',`<p>Ссылка для смены пароля придёт на ${esc(u.email)} и будет действовать 24 часа.</p><label>Текущий пароль<input type="password" name="current_password" autocomplete="current-password" required maxlength="72"></label>`,'Отправить ссылку')
   case 'email':return edit(key,u.email?'Смена почты':'Добавление почты',`<p>${u.email?'Текущая почта · '+esc(u.email):'Почта не указана'}.</p><label>Новая почта<input type="email" name="email" autocomplete="email" required maxlength="255" placeholder="name@example.com"></label>`,'Отправить письмо')
-  case 'telegram':return edit(key,u.telegram?'Смена Telegram':'Подключение Telegram',`<p>Откройте Telegram-бота SmartChat и нажмите кнопку «Получить код». Затем введите 6-значный код из сообщения бота.</p><label>Код из Telegram<input name="code" inputmode="numeric" pattern="\\d{6}" required maxlength="6" autocomplete="one-time-code" placeholder="123456"></label>`,'Подключить')
+  case 'telegram':return edit(key,u.telegram?'Смена Telegram':'Подключение Telegram',`<p>Откройте Telegram-бота SynQ и нажмите кнопку «Получить код». Затем введите 6-значный код из сообщения бота.</p><label>Код из Telegram<input name="code" inputmode="numeric" pattern="\\d{6}" required maxlength="6" autocomplete="one-time-code" placeholder="123456"></label>`,'Подключить')
   case 'logout':return edit(key,'Выйти из аккаунта?','<p>Текущая сессия завершится на этом устройстве.</p>','Выйти')
  }
 }

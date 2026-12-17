@@ -1,4 +1,4 @@
-"""ORM-модели web-части SmartChat.
+"""ORM-модели web-части SynQ.
 
 Идентификаторы — UUIDv7: колонка получает ``DEFAULT uuidv7()`` в PostgreSQL,
 а ORM-объект — id ещё до flush через ``default=uuid.uuid7``.

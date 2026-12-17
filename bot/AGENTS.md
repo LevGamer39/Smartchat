@@ -1,4 +1,4 @@
-# AGENTS.md — Telegram-бот SmartChat
+# AGENTS.md — Telegram-бот SynQ
 
 Общие правила проекта, состояние репозитория и запуск — в корневом `AGENTS.md`.
 Здесь только всё, что относится к `bot/`.

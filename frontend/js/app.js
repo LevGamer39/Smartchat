@@ -223,7 +223,7 @@ app.addEventListener('input',event=>{
  if(field.form?.id==='task-status')app.querySelector('#status-result').textContent=''
  if(field.form?.id==='revision'){
   state.draft=field.value
-  sessionStorage.setItem('smartchat.revision',field.value)
+  sessionStorage.setItem('synq.revision',field.value)
  }
 })
 app.addEventListener('submit',async event=>{
@@ -254,7 +254,7 @@ app.addEventListener('submit',async event=>{
     return go('task/'+id)
    case 'revision':
     await api('/tasks/'+id+'/status',{method:'POST',body:{status:'revision',comment:values.comment}})
-    sessionStorage.removeItem('smartchat.revision');delete state.draft
+    sessionStorage.removeItem('synq.revision');delete state.draft
     return go('task/'+id)
    case 'task-status':
     if(values.status==='revision')return go('revision?task='+id)
@@ -304,7 +304,7 @@ async function init(){
  }
  project=params.get('project')||''
  query=params.get('q')||(route==='search'?'смета':'')
- if(route==='revision')state.draft=sessionStorage.getItem('smartchat.revision')??state.draft
+ if(route==='revision')state.draft=sessionStorage.getItem('synq.revision')??state.draft
  render()
  refreshClocks()
 }

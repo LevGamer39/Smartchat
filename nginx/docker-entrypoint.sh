@@ -37,7 +37,7 @@ fi
 # MAILPIT_PANEL_PASSWORD, файл auth_basic в конфиге обязателен — без него
 # nginx не стартует.
 HASH=$(printf '%s' "${MAILPIT_PANEL_PASSWORD:-demo2024}" | openssl passwd -apr1 -stdin)
-printf 'smartchat:%s\n' "$HASH" > /etc/nginx/mailpit.htpasswd
+printf 'synq:%s\n' "$HASH" > /etc/nginx/mailpit.htpasswd
 
 # envsubst читает окружение, а не shell-переменные: без export подстановка
 # дала бы пустую строку и nginx упал бы на "invalid number of arguments".

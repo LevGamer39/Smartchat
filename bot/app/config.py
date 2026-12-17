@@ -55,7 +55,7 @@ DB_USER = _str("DB_USER", "user")
 DB_PASS = _str("DB_PASS", "")
 DB_HOST = _str("DB_HOST", "localhost")
 DB_PORT = _int("DB_PORT", 5432)
-DB_NAME = _str("DB_NAME", "smartchat")
+DB_NAME = _str("DB_NAME", "synq")
 
 OLLAMA_URL = _str("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = _str("OLLAMA_MODEL", "qwen3:1.7b-q8_0")

@@ -90,7 +90,7 @@ def test_email_request_and_confirm(client, register, outbox):
     assert updated.status_code == 200
     assert updated.json()["email"] == "new@example.com"
     assert outbox[-1]["to"] == "user@example.com"
-    assert outbox[-1]["subject"] == "Почта SmartChat изменена"
+    assert outbox[-1]["subject"] == "Почта SynQ изменена"
     assert "new@example.com" in outbox[-1]["body"]
 
     assert client.post(
@@ -239,7 +239,7 @@ def test_password_change_flow(client, register, outbox):
     )
     assert confirm.status_code == 200
     assert outbox[-1]["to"] == "boss@example.com"
-    assert outbox[-1]["subject"] == "Пароль SmartChat изменён"
+    assert outbox[-1]["subject"] == "Пароль SynQ изменён"
 
     assert client.post(
         "/api/auth/login", json={"login": "boss", "password": "password123"}
@@ -351,7 +351,7 @@ def test_telegram_link_sends_email_notification(client, register, outbox, db):
     )
     assert linked.status_code == 200
     assert outbox[-1]["to"] == "boss@example.com"
-    assert outbox[-1]["subject"] == "Telegram привязан к SmartChat"
+    assert outbox[-1]["subject"] == "Telegram привязан к SynQ"
 
 
 def test_notification_failure_does_not_undo_action(

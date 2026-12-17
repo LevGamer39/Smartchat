@@ -1,4 +1,4 @@
-# AGENTS.md — SmartChat
+# AGENTS.md — SynQ
 
 Общие правила проекта. Детали по частям — в отдельных файлах:
 
@@ -9,7 +9,7 @@
 
 ## 1. Назначение проекта
 
-SmartChat — набор из двух частей на общей PostgreSQL:
+SynQ — набор из двух частей на общей PostgreSQL:
 
 - **Telegram-бот** — ИИ-ассистент руководителя и трекер поручений: принимает
   текст, forward и голосовые, сам создаёт карточки поручений, ведёт исполнителя
@@ -43,7 +43,7 @@ SmartChat — набор из двух частей на общей PostgreSQL:
 - `README.md` — пустой.
 - `.env` — локальные секреты (не коммитить); шаблон — `.env.example`.
 
-Бот и web используют одну БД PostgreSQL (по умолчанию `smartchat`). Бот пишет
+Бот и web используют одну БД PostgreSQL (по умолчанию `synq`). Бот пишет
 только таблицы с префиксом `bot_` и enum-типы `bot_*` (общая таблица
 `bot_telegram_link_codes` — код создаёт бот, web читает и ставит `used_at`);
 web — таблицы без префикса (`users`, `teams`, `projects`, `tasks`,
@@ -72,7 +72,7 @@ Browser → frontend/ ──▶ backend/ (FastAPI, JWT) ──┘
 | Переменная | Назначение |
 |---|---|
 | `DATABASE_URL` | полный URL PostgreSQL (перекрывает `DB_*`) |
-| `DB_USER`, `DB_PASS`, `DB_HOST`, `DB_PORT`, `DB_NAME` | подключение к PostgreSQL (по умолчанию БД `smartchat`) |
+| `DB_USER`, `DB_PASS`, `DB_HOST`, `DB_PORT`, `DB_NAME` | подключение к PostgreSQL (по умолчанию БД `synq`) |
 | `TELEGRAM_BOT_TOKEN`, `BOT_TIMEZONE` | бот |
 | `OLLAMA_URL`, `OLLAMA_MODEL` | LLM (Ollama) для бота |
 | `WEBAPP_URL`, `MORNING_SUMMARY_HOUR` | Mini App в сводке и час утреннего дайджеста (бот) |

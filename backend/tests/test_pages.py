@@ -1,5 +1,9 @@
 """Маршруты страниц и раздача frontend."""
+from pathlib import Path
+
 import pytest
+
+HTML_DIR = Path(__file__).resolve().parents[2] / "frontend" / "html"
 
 PAGES = [
     "home",
@@ -64,6 +68,41 @@ def test_static_assets(client):
         "/assets/settings.svg",
     ):
         assert client.get(path).status_code == 200, path
+
+
+def test_favicon_files_served(client):
+    for path, content_type in (
+        ("/favicon.ico", "image/x-icon"),
+        ("/favicon.svg", "image/svg+xml"),
+        ("/favicon-96x96.png", "image/png"),
+        ("/apple-touch-icon.png", "image/png"),
+        ("/web-app-manifest-192x192.png", "image/png"),
+        ("/web-app-manifest-512x512.png", "image/png"),
+        ("/site.webmanifest", "application/manifest+json"),
+    ):
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert response.headers["content-type"].startswith(content_type), path
+
+
+def test_web_manifest_icons_exist(client):
+    manifest = client.get("/site.webmanifest").json()
+    for icon in manifest["icons"]:
+        assert client.get(icon["src"]).status_code == 200, icon["src"]
+
+
+def test_all_pages_include_favicon_links():
+    html_files = sorted(HTML_DIR.rglob("*.html"))
+    assert len(html_files) == 34
+    for html_file in html_files:
+        body = html_file.read_text(encoding="utf-8")
+        for link in (
+            'rel="icon" type="image/svg+xml" href="/favicon.svg"',
+            'rel="shortcut icon" href="/favicon.ico"',
+            'rel="apple-touch-icon"',
+            'rel="manifest" href="/site.webmanifest"',
+        ):
+            assert link in body, html_file
 
 
 def test_pages_include_theme_and_account_scripts(client):

@@ -560,7 +560,7 @@ def request_email_change(db: Session, user: User, email: str) -> None:
         f"Подтвердите почту {target}, перейдя по ссылке:\n{link}\n\n"
         "Ссылка действует 24 часа."
     )
-    mail.send_email(target, "Подтверждение почты SmartChat", body)
+    mail.send_email(target, "Подтверждение почты SynQ", body)
 
 
 def confirm_email_change(db: Session, user: User, token: str) -> User:
@@ -591,9 +591,9 @@ def confirm_email_change(db: Session, user: User, token: str) -> User:
     db.refresh(user)
     _notify(
         old_email,
-        "Почта SmartChat изменена",
+        "Почта SynQ изменена",
         f"Здравствуйте, {user.first_name}!\n\n"
-        f"Почта вашего аккаунта SmartChat изменена на {target}.\n"
+        f"Почта вашего аккаунта SynQ изменена на {target}.\n"
         "Если это были не вы, свяжитесь с администратором.",
     )
     return user
@@ -614,7 +614,7 @@ def request_password_change(db: Session, user: User, current_password: str) -> N
         "Ссылка действует 24 часа. Если вы не запрашивали смену пароля, "
         "просто проигнорируйте это письмо."
     )
-    mail.send_email(user.email, "Смена пароля SmartChat", body)
+    mail.send_email(user.email, "Смена пароля SynQ", body)
 
 
 def request_password_reset(db: Session, email: str) -> None:
@@ -634,7 +634,7 @@ def request_password_reset(db: Session, email: str) -> None:
         "просто проигнорируйте это письмо."
     )
     try:
-        mail.send_email(user.email, "Сброс пароля SmartChat", body)
+        mail.send_email(user.email, "Сброс пароля SynQ", body)
     except mail.EmailDeliveryError:
         # Ответ всегда 202: по ошибке доставки нельзя понять, есть ли аккаунт.
         logger.warning("Не удалось отправить сброс пароля на %s", user.email, exc_info=True)
@@ -655,9 +655,9 @@ def confirm_password_change(db: Session, token: str, new_password: str) -> User:
     db.refresh(user)
     _notify(
         user.email,
-        "Пароль SmartChat изменён",
+        "Пароль SynQ изменён",
         f"Здравствуйте, {user.first_name}!\n\n"
-        "Пароль вашего аккаунта SmartChat изменён.\n"
+        "Пароль вашего аккаунта SynQ изменён.\n"
         "Если это были не вы, немедленно свяжитесь с администратором.",
     )
     return user
@@ -692,9 +692,9 @@ def link_telegram(db: Session, user: User, code: str) -> User:
     db.refresh(user)
     _notify(
         user.email,
-        "Telegram привязан к SmartChat",
+        "Telegram привязан к SynQ",
         f"Здравствуйте, {user.first_name}!\n\n"
-        f"К вашему аккаунту SmartChat привязан Telegram (ID: {user.telegram_id}).\n"
+        f"К вашему аккаунту SynQ привязан Telegram (ID: {user.telegram_id}).\n"
         "Если это были не вы, свяжитесь с администратором.",
     )
     return user
@@ -708,9 +708,9 @@ def unlink_telegram(db: Session, user: User) -> User:
     db.refresh(user)
     _notify(
         user.email,
-        "Telegram отвязан от SmartChat",
+        "Telegram отвязан от SynQ",
         f"Здравствуйте, {user.first_name}!\n\n"
-        "Telegram отвязан от вашего аккаунта SmartChat.\n"
+        "Telegram отвязан от вашего аккаунта SynQ.\n"
         "Если это были не вы, свяжитесь с администратором.",
     )
     return user

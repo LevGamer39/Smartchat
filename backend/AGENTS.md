@@ -1,4 +1,4 @@
-# AGENTS.md — Веб-часть SmartChat (backend + frontend)
+# AGENTS.md — Веб-часть SynQ (backend + frontend)
 
 Общие правила проекта, состояние репозитория и запуск — в корневом `AGENTS.md`.
 Здесь только web-кабинет: API в `backend/` и страницы в `frontend/`.
@@ -119,7 +119,7 @@ Web использует ту же PostgreSQL, что и бот, но табли
   `html/bot/*.html`, `html/404.html`; стили в `css/`, скрипты в `js/`,
   шрифты/иконки в `assets/`. В HTML остаётся только каркас `#app` + `#popup`,
   остальное рендерит JS после `/api/bootstrap`.
-- `js/data.js` — API-клиент (`api`, JWT в `localStorage['smartchat.token']`),
+- `js/data.js` — API-клиент (`api`, JWT в `localStorage['synq.token']`),
   `bootstrap()` → `state` (роль-зависимый `nav`), форматирование дат в
   `Europe/Kaliningrad`, helpers `badge`, `button`, `heading`, `fileLink`,
   `dueLabel`, `downloadFile`, `roleDenied`.
