@@ -56,7 +56,6 @@
 .desktop.focus .badge.block,.desktop .digest .badge.block{background:#fff2df;color:#814411}
 .desktop.focus .badge.late,.desktop .digest .badge.late{background:#fde8e7;color:#a12632}
 @media(min-width:1200px){
-.desktop header nav{transform:translateX(.35rem)}
 .desktop time{top:.95rem}
 }
 @media(max-width:970px){

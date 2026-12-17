@@ -25,12 +25,12 @@ b,strong{font-weight:600}
 header,.heading,.actions,.filters,nav,.tools,.btn,.badge,.file{display:flex;align-items:center}
 .desktop header{height:3.125rem;position:relative;justify-content:center}
 time{position:absolute;left:0;top:1.3125rem;font-size:0.8125rem;color:#595959}
-nav{background:#474341;color:white;border-radius:1.75rem;width:38.3331rem;height:3.125rem;padding:0.375rem;max-width:100%}
+nav{background:#474341;color:white;border-radius:1.75rem;height:3.125rem;padding:0.375rem;max-width:100%;flex:1 1 auto}
 nav a{display:grid;place-items:center;flex:1 0 auto;height:100%;border-radius:1.5rem;font-weight:500;white-space:nowrap}
 nav a:hover{background:#ffffff12}
 nav a[aria-current]{background:var(--blue);font-weight:600}
 nav a:focus-visible{outline-color:white;outline-offset:-0.125rem}
-.tools{position:absolute;right:-6.5rem;gap:0.375rem}
+.tools{position:absolute;right:0;gap:0.375rem}
 .notification-count{position:absolute;right:-0.125rem;top:-0.375rem;background:black;color:white;font-size:0.5625rem;font-weight:700;border-radius:62.4375rem;min-width:0.875rem;height:0.875rem;padding:0 0.1875rem;display:grid;place-items:center;line-height:1}
 .heading{justify-content:space-between;margin:1.125rem 0 1.5rem;min-height:4.625rem;gap:0.75rem}
 .heading p{margin-top:0.4375rem;min-height:1.25rem}
