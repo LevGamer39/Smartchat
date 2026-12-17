@@ -247,6 +247,7 @@ textarea{display:block;min-height:6.75rem;padding:0.75rem;margin:0.9375rem 0 1.5
 @media(min-width:971px){
  .desktop nav{display:grid;grid-template-columns:95fr 103fr 105fr 88fr 87fr 123fr}
  .desktop.focus nav{grid-template-columns:88fr 124fr 107fr 88fr 86fr 108fr;font-size:0.885437rem}
+ .desktop.employee nav{grid-template-columns:repeat(3,1fr)}
 }
 @media(min-width:1200px){.desktop nav{transform:translateX(1.5625rem)}}
 .settings th:first-child{width:34.6%}

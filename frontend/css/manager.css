@@ -65,7 +65,7 @@
 /* Мой фокус и сотрудник */
 .employee h1{letter-spacing:-.03em}
 .employee .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin:0 0 1.25rem}
-.employee .stats button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:4.5rem;padding:1rem;border:var(--border);border-radius:.875rem;font-weight:700;text-align:left;background:var(--surface)}
+.employee .stats button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:4.5rem;padding:1rem;border:var(--border);border-radius:.875rem;font-weight:700;text-align:left;white-space:nowrap;background:var(--surface)}
 .employee .stats button.accent{background:#121212;color:white}
 .employee .stats .badge{min-width:1.75rem;justify-content:center}
 .employee .revision-card{display:flex;align-items:center;justify-content:space-between;gap:1rem;border:var(--border);border-radius:.875rem;padding:1.1rem 1.25rem;margin:.75rem 0 1.25rem;background:var(--surface)}
@@ -116,8 +116,10 @@
 .phone .table-row.head{display:none}
 .phone .table-row>*:nth-child(3){grid-column:1}
 .phone .table-row>*:nth-child(4){grid-column:2;justify-self:end}
-.phone .employee .stats{grid-template-columns:1fr 1fr}
-.phone .employee .revision-card{display:grid}
+.phone.employee .stats{grid-template-columns:1fr 1fr;gap:.5rem}
+.phone.employee .stats button{padding:.75rem .65rem;font-size:.8125rem;gap:.4rem}
+.phone.employee .revision-card{display:grid}
+@media(max-width:365px){.phone.employee .stats{grid-template-columns:1fr}}
 /* Формы и диалоги действий */
 .stack{display:grid;gap:.75rem}
 .stack label,dialog label{display:grid;gap:.3rem;font-size:.8rem;font-weight:600;color:var(--muted)}
