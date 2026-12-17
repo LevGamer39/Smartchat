@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import re
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from aiogram import Bot
@@ -32,7 +33,6 @@ from app.llm import (
 from app.main import build_dispatcher
 from app.models import (
     DraftStatus,
-    PersonalPromise,
     Task,
     TaskDraft,
     TaskProof,
@@ -65,6 +65,12 @@ class FakeSession(BaseSession):
 
     async def make_request(self, bot, method, timeout=None):
         self.calls.append((type(method).__name__, method))
+        if type(method).__name__ == "GetChatMember":
+            return SimpleNamespace(status="administrator")
+        if type(method).__name__ == "GetMe":
+            return SimpleNamespace(
+                id=999, username="synq_agent_bot", active_usernames=None, is_bot=True
+            )
         returning = method.__returning__
         if returning is bool:
             return True
@@ -208,11 +214,11 @@ def test_private_commands_and_role_selection(env):
     new_user = 7001
 
     asyncio.run(up.send_message(up.private_message(new_user, "/start")))
-    edits = [
-        m for m in session._method_calls("EditMessageText") if m.chat_id == new_user
+    starts = [
+        m for m in session.messages_to(new_user) if "Выберите свою роль" in m.text
     ]
-    assert edits and any("Выберите свою роль" in e.text for e in edits)
-    keyboard = next(e.reply_markup for e in edits if e.reply_markup is not None)
+    assert starts
+    keyboard = starts[-1].reply_markup
     datas = [b.callback_data for row in keyboard.inline_keyboard for b in row]
     assert datas == ["role:manager", "role:executor"]
 
@@ -263,7 +269,6 @@ def test_demo_command_and_all_buttons(env):
         user = db.query(User).filter(User.telegram_id == manager).one()
         assert user.role == UserRole.manager
         assert db.query(Task).count() == 4
-        assert db.query(PersonalPromise).count() == 2
         delivery_id = (
             db.query(Task).filter(Task.title == "Доставка партии WB").one().id
         )
@@ -279,12 +284,12 @@ def test_demo_command_and_all_buttons(env):
     asyncio.run(up.send_callback(up.callback(manager, "demo:morning")))
     digest = next(m for m in session.messages_to(manager) if "УТРЕННЯЯ СВОДКА" in m.text)
     for block in (
-        "КРИТИЧЕСКИЕ БЛОКЕРЫ",
+        "ПРЕПЯТСТВИЯ",
         "ЖДУТ ПРИЁМКИ",
         "ГОРИТ СЕГОДНЯ",
-        "МОИ ОБЕЩАНИЯ",
     ):
         assert block in digest.text
+    assert "ОБЕЩАНИЯ" not in digest.text
     assert "wb_card_v2.fig" in digest.text
     assert "закупочные цены" in digest.text
     summary_datas = [
@@ -315,7 +320,7 @@ def test_draft_confirm_and_task_accept_flow(env, monkeypatch):
     manager_tg, executor_tg = 7003, 7004
     manager_id, executor_id = seed_manager_executor(manager_tg, executor_tg)
     fake = FakeLLM(
-        [Classification(is_task=True, is_promise=False, confidence=0.9)],
+        [Classification(is_task=True, is_self_task=False, confidence=0.9)],
         [
             Extraction(
                 title="Прайс",
@@ -413,7 +418,7 @@ def test_blocker_manager_actions_and_rework(env, monkeypatch):
     with session_scope() as db:
         assert db.get(Task, blocker_task_id).status == TaskStatus.blocked
         assert db.query(TaskProof).count() == 1
-    alert = next(m for m in session.messages_to(manager_tg) if "Блокер у исполнителя" in m.text)
+    alert = next(m for m in session.messages_to(manager_tg) if "Препятствие у исполнителя" in m.text)
     assert "Жду доступ к складу" in alert.text
     mg_datas = [b.callback_data for row in alert.reply_markup.inline_keyboard for b in row]
     assert {
@@ -442,7 +447,7 @@ def test_blocker_manager_actions_and_rework(env, monkeypatch):
     asyncio.run(up.send_callback(up.callback(manager_tg, f"mg:resolve:{blocker_task_id}")))
     with session_scope() as db:
         assert db.get(Task, blocker_task_id).status == TaskStatus.in_progress
-    assert any("снял блокер" in m.text for m in session.messages_to(executor_tg))
+    assert any("снял паузу" in m.text for m in session.messages_to(executor_tg))
 
     # Доработка + сдача файла с оригинальным именем.
     with session_scope() as db:
@@ -585,3 +590,73 @@ def test_group_registration_and_trigger_routing(env, monkeypatch):
     asyncio.run(up.send_message(triggered))
     assert scheduled and scheduled[0][0] == (-100777, member_tg)
     assert pipeline.buffer.is_active((-100777, member_tg))
+
+
+def test_group_callback_prompt_is_ephemeral(env, monkeypatch):
+    _, _, session, up = env
+    manager_tg, executor_tg = 7403, 7404
+    manager_id, executor_id = seed_manager_executor(manager_tg, executor_tg)
+    with session_scope() as db:
+        task = create_task(
+            db,
+            title="Тест",
+            manager_id=manager_id,
+            executor_id=executor_id,
+            deadline=DEADLINE,
+            expected_result="Результат",
+            source_context="Тест",
+        )
+        task_id = task.id
+    asyncio.run(
+        up.send_callback(
+            up.callback(executor_tg, f"task:submit:{task_id}", chat_type="group")
+        )
+    )
+    prompts = [
+        m for m in session.messages_to(executor_tg) if "Пришлите результат" in m.text
+    ]
+    assert prompts
+    params = prompts[-1].ephemeral_message_parameters
+    assert params is not None and params.callback_query_id is not None
+
+
+def test_group_commands_work_with_bot_mention(env, monkeypatch):
+    _, bot, session, up = env
+    inviter_tg = 7503
+    with session_scope() as db:
+        manager = upsert_user(
+            db, telegram_id=inviter_tg, username="boss", full_name="Босс",
+            role=UserRole.manager,
+        )
+        from app.services import register_team_chat
+        register_team_chat(
+            db, chat_id=-100888, title="Команды", manager_id=manager.id
+        )
+    group_chat = Chat(id=-100888, type="supergroup", title="Команды")
+    help_msg = Message(
+        message_id=1, date=datetime.now(timezone.utc), chat=group_chat,
+        from_user=up.tg_user(inviter_tg, "boss"), text="/help@synq_agent_bot",
+    ).as_(bot)
+    asyncio.run(up.send_message(help_msg))
+    sent = session.messages_to(-100888)
+    assert sent and "Команды в группе" in sent[-1].text
+    params = sent[-1].ephemeral_message_parameters
+    assert params is not None and params.receiver_user_id == inviter_tg
+
+    fake = FakeLLM(
+        [],
+        [Extraction(title="Отчёт", executor_username="sasha",
+                    deadline_iso=DEADLINE.isoformat(), expected_result="PDF",
+                    confidence=0.9)],
+    )
+    monkeypatch.setattr(pipeline, "llm", fake)
+    with session_scope() as db:
+        upsert_user(db, telegram_id=7504, username="sasha", full_name="Саша")
+    task_msg = Message(
+        message_id=2, date=datetime.now(timezone.utc), chat=group_chat,
+        from_user=up.tg_user(inviter_tg, "boss"),
+        text="/task@synq_agent_bot @sasha сделай отчёт до завтра",
+    ).as_(bot)
+    asyncio.run(up.send_message(task_msg))
+    with session_scope() as db:
+        assert db.query(TaskDraft).count() == 1

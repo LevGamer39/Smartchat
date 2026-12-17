@@ -12,18 +12,17 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError
 
-from app import config
+from app import config, ui
 from app.database import session_scope
 from app.keyboards import draft_keyboard
 from app.llm import Extraction, llm
 from app.models import DraftStatus, TaskDraft, User
 from app.services import (
     create_draft,
+    find_users_by_alias,
     get_draft,
     get_user_by_username,
-    record_personal_promise,
 )
 
 logger = logging.getLogger(__name__)
@@ -46,12 +45,23 @@ TASK_MARKER_RE = re.compile(
 )
 
 
-def has_trigger(text: str, *, reply_to_bot: bool = False) -> bool:
+def has_trigger(
+    text: str,
+    *,
+    reply_to_bot: bool = False,
+    aliases: tuple[str, ...] = (),
+) -> bool:
     if reply_to_bot:
         return True
     if not text:
         return False
-    return bool(MENTION_RE.search(text) or TASK_MARKER_RE.search(text))
+    if MENTION_RE.search(text) or TASK_MARKER_RE.search(text):
+        return True
+    return any(
+        re.search(rf"(?iu)(?<!\w){re.escape(alias)}(?!\w)", text)
+        for alias in aliases
+        if alias
+    )
 
 
 @dataclass
@@ -242,6 +252,10 @@ def _resolve_executor(session, extraction: Extraction, text: str) -> User | None
         if user is not None and user.id not in seen:
             seen.add(user.id)
             found.append(user)
+    for user in find_users_by_alias(session, text or ""):
+        if user.id not in seen:
+            seen.add(user.id)
+            found.append(user)
     if len(found) == 1:
         return found[0]
     return None
@@ -251,9 +265,11 @@ def _missing_fields(
     executor: User | None,
     deadline: datetime | None,
     expected_result: str | None,
+    *,
+    self_task: bool = False,
 ) -> list[str]:
     missing: list[str] = []
-    if executor is None:
+    if executor is None and not self_task:
         missing.append("executor")
     if deadline is None:
         missing.append("deadline")
@@ -314,22 +330,12 @@ async def send_user_dm(
     telegram_id: int,
     text: str,
     reply_markup=None,
-) -> bool:
-    try:
-        await bot.send_message(telegram_id, text, reply_markup=reply_markup)
-        return True
-    except TelegramAPIError as exc:
-        logger.warning("Не смог написать пользователю %s: %s", telegram_id, exc)
-        return False
-
-
-async def send_group_notice(bot: Bot, chat_id: int, text: str) -> bool:
-    try:
-        await bot.send_message(chat_id, text)
-        return True
-    except TelegramAPIError as exc:
-        logger.warning("Не смог написать в группу %s: %s", chat_id, exc)
-        return False
+    *,
+    slot: str = "notice",
+) -> int | None:
+    return await ui.send_private(
+        bot, telegram_id, text, slot=slot, reply_markup=reply_markup
+    )
 
 
 async def _notify_capture(
@@ -337,6 +343,7 @@ async def _notify_capture(
     group_chat_id: int | None,
     executor_label: str,
     dm_ok: bool,
+    author_tg: int | None = None,
 ) -> None:
     if group_chat_id is None:
         return
@@ -350,19 +357,7 @@ async def _notify_capture(
             f"⚡️ Поймал задачу для {executor_label}, но не могу написать "
             "руководителю в личку. Руководитель, нажмите /start в личке с ботом."
         )
-    await send_group_notice(bot, group_chat_id, text)
-
-
-async def _notify_promise(
-    bot: Bot,
-    manager_tg: int,
-    promise_text: str,
-    deadline: datetime | None,
-) -> bool:
-    text = f"📝 Записал ваше обещание: «{_short(promise_text, 500)}»."
-    if deadline is not None:
-        text += f"\nСрок: {format_deadline(deadline)}."
-    return await send_user_dm(bot, manager_tg, text)
+    await ui.send_group(bot, group_chat_id, text, user_id=author_tg)
 
 
 async def _draft_from_extraction(
@@ -377,12 +372,17 @@ async def _draft_from_extraction(
     source_message_id: int,
     source_context: str,
     group_chat_id: int | None,
+    self_task: bool = False,
+    group_user_id: int | None = None,
 ) -> str:
     with session_scope() as session:
-        executor = _resolve_executor(session, extraction, text)
+        if self_task:
+            executor = session.get(User, manager_id)
+        else:
+            executor = _resolve_executor(session, extraction, text)
         deadline = parse_deadline(extraction.deadline_iso, text)
         expected = extraction.expected_result
-        missing = _missing_fields(executor, deadline, expected)
+        missing = _missing_fields(executor, deadline, expected, self_task=self_task)
         question = _clarification_text(missing, extraction) if missing else None
         draft = create_draft(
             session,
@@ -410,8 +410,15 @@ async def _draft_from_extraction(
         preview = None if missing else _preview_text(session, draft)
 
     if missing:
-        dm_ok = await send_user_dm(bot, manager_tg, question or "")
-        await _notify_capture(bot, group_chat_id, executor_label, dm_ok)
+        message_id = await send_user_dm(bot, manager_tg, question or "")
+        if message_id is not None:
+            with session_scope() as session:
+                draft = get_draft(session, draft_id)
+                if draft is not None:
+                    draft.clarification_message_id = message_id
+        await _notify_capture(
+            bot, group_chat_id, executor_label, message_id, group_user_id or manager_tg
+        )
         return "clarify"
 
     dm_ok = await send_user_dm(
@@ -419,8 +426,11 @@ async def _draft_from_extraction(
         manager_tg,
         preview or "",
         reply_markup=draft_keyboard(draft_id),
+        slot=f"draft:{draft_id}",
     )
-    await _notify_capture(bot, group_chat_id, executor_label, dm_ok)
+    await _notify_capture(
+        bot, group_chat_id, executor_label, dm_ok, group_user_id or manager_tg
+    )
     return "preview"
 
 
@@ -434,7 +444,9 @@ async def process_text(
     source_context: str | None = None,
     team_chat_id: int | None = None,
     group_chat_id: int | None = None,
+    group_user_id: int | None = None,
     private: bool = False,
+    force_task: bool = False,
 ) -> str:
     """Обработать склеенный текст. Возвращает статус для UX-сообщения."""
     clean = text.strip()
@@ -448,30 +460,16 @@ async def process_text(
             return "not_found"
         manager_tg = manager.telegram_id
 
-    classification = await llm.classify(clean, context)
-    if classification.is_promise:
-        extraction = await llm.extract(clean, context, now_iso())
-        deadline = parse_deadline(extraction.deadline_iso, clean)
-        with session_scope() as session:
-            record_personal_promise(
-                session,
-                manager_id=manager_id,
-                text=extraction.promise_text or clean,
-                deadline=deadline,
-                source_chat_id=source_chat_id,
-                source_message_id=source_message_id,
-                source_context=context,
-            )
-        await _notify_promise(bot, manager_tg, extraction.promise_text or clean, deadline)
-        return "promise"
-
-    if not classification.is_task or classification.confidence < config.CLASSIFIER_MIN_CONFIDENCE:
-        if private:
-            await send_user_dm(
-                bot,
-                manager_tg,
-                "🤔 Не вижу конкретного поручения. Напишите задачу, кому и к какому сроку.",
-            )
+    if force_task:
+        is_task, is_self_task = True, False
+    else:
+        classification = await llm.classify(clean, context)
+        is_task = (
+            classification.is_task
+            and classification.confidence >= config.CLASSIFIER_MIN_CONFIDENCE
+        )
+        is_self_task = classification.is_self_task
+    if not is_task:
         return "ignored"
 
     extraction = await llm.extract(clean, context, now_iso())
@@ -486,6 +484,8 @@ async def process_text(
         source_message_id=source_message_id,
         source_context=context,
         group_chat_id=group_chat_id,
+        self_task=is_self_task,
+        group_user_id=group_user_id,
     )
 
 
@@ -535,7 +535,18 @@ async def apply_clarification(bot: Bot, draft_id: UUID, text: str) -> str:
         preview = None if missing else _preview_text(session, draft)
 
     if missing:
-        await send_user_dm(bot, manager_tg, question or "")
+        message_id = await send_user_dm(bot, manager_tg, question or "")
+        if message_id is not None:
+            with session_scope() as session:
+                draft = get_draft(session, draft_id)
+                if draft is not None:
+                    draft.clarification_message_id = message_id
         return "clarify"
-    await send_user_dm(bot, manager_tg, preview or "", reply_markup=draft_keyboard(draft_id))
+    await send_user_dm(
+        bot,
+        manager_tg,
+        preview or "",
+        reply_markup=draft_keyboard(draft_id),
+        slot=f"draft:{draft_id}",
+    )
     return "preview"

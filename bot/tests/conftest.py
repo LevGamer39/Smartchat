@@ -42,7 +42,7 @@ def prepare_database():
 
 @pytest.fixture(autouse=True)
 def reset_db(prepare_database):
-    from app import pipeline
+    from app import pipeline, ui
     from app.database import engine
     from app.models import Base
 
@@ -51,6 +51,10 @@ def reset_db(prepare_database):
     private._progress.clear()
     pipeline.buffer.clear_all()
     pipeline.debouncer.cancel_all()
+    ui.reset()
+    # Осиротевшая таблица от удалённой фичи обещаний (миграций нет).
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE IF EXISTS bot_personal_promises CASCADE"))
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield

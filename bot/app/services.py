@@ -2,17 +2,17 @@
 from __future__ import annotations
 
 import secrets
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.models import (
     DraftStatus,
     PendingAction,
-    PersonalPromise,
     ProofKind,
     Task,
     TaskDraft,
@@ -239,6 +239,20 @@ def get_open_draft_for_manager(session: Session, manager_id: UUID) -> TaskDraft 
     )
 
 
+def get_draft_by_clarification_message(
+    session: Session, *, manager_id: UUID, message_id: int
+) -> TaskDraft | None:
+    return session.scalar(
+        select(TaskDraft)
+        .where(
+            TaskDraft.manager_id == manager_id,
+            TaskDraft.clarification_message_id == message_id,
+            TaskDraft.status == DraftStatus.needs_clarification,
+        )
+        .order_by(TaskDraft.id.desc())
+    )
+
+
 def get_active_draft_for_manager(session: Session, manager_id: UUID) -> TaskDraft | None:
     return session.scalar(
         select(TaskDraft)
@@ -273,27 +287,50 @@ def create_task_from_draft(session: Session, draft: TaskDraft) -> Task:
     return task
 
 
-def record_personal_promise(
-    session: Session,
-    *,
-    manager_id: UUID,
-    text: str,
-    deadline: datetime | None = None,
-    source_chat_id: int | None = None,
-    source_message_id: int | None = None,
-    source_context: str | None = None,
-) -> PersonalPromise:
-    promise = PersonalPromise(
-        manager_id=manager_id,
-        text=text,
-        deadline=deadline,
-        source_chat_id=source_chat_id,
-        source_message_id=source_message_id,
-        source_context=source_context,
+def get_user_aliases(session: Session) -> list[tuple[str, int | None]]:
+    """Алиасы из web-схемы (read-only): (alias, telegram_id)."""
+    tables = set(
+        session.scalars(
+            text(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = current_schema() "
+                "AND table_name IN ('user_aliases', 'users')"
+            )
+        )
     )
-    session.add(promise)
-    session.flush()
-    return promise
+    if tables != {"user_aliases", "users"}:
+        return []
+    has_telegram_id = session.scalar(
+        text(
+            "SELECT 1 FROM information_schema.columns "
+            "WHERE table_schema = current_schema() "
+            "AND table_name = 'users' AND column_name = 'telegram_id'"
+        )
+    )
+    if has_telegram_id is None:
+        return []
+    rows = session.execute(
+        text(
+            "SELECT a.alias, u.telegram_id FROM user_aliases a "
+            "JOIN users u ON u.id = a.user_id"
+        )
+    ).all()
+    return [(alias, tg_id) for alias, tg_id in rows if alias]
+
+
+def find_users_by_alias(session: Session, text_value: str) -> list[User]:
+    """Пользователи бота, чей web-алиас встречается в тексте."""
+    found: list[User] = []
+    seen: set[UUID] = set()
+    for alias, tg_id in get_user_aliases(session):
+        if tg_id is None:
+            continue
+        if re.search(rf"(?iu)(?<!\w){re.escape(alias)}(?!\w)", text_value):
+            user = get_user_by_telegram_id(session, tg_id)
+            if user is not None and user.id not in seen:
+                seen.add(user.id)
+                found.append(user)
+    return found
 
 
 def get_tasks_for_checkin(

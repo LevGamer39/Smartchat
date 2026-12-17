@@ -56,7 +56,13 @@ async def send_checkins(
             f"Ожидали: {expected}\n\n"
             "Как дела?"
         )
-        if await send_user_dm(bot, telegram_id, text, checkin_keyboard(task_id)):
+        if await send_user_dm(
+            bot,
+            telegram_id,
+            text,
+            checkin_keyboard(task_id),
+            slot=f"task:{task_id}",
+        ):
             sent += 1
     if sent:
         logger.info("Отправил чек-инов: %s", sent)

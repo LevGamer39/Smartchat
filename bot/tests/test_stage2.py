@@ -8,8 +8,8 @@ from app import pipeline
 from app.database import session_scope
 from app.handlers import drafts, group, private
 from app.llm import Classification, Extraction, LLMError, _parse_json
-from app.models import DraftStatus, PersonalPromise, Task, TaskStatus, UserRole
-from app.services import register_team_chat, upsert_user
+from app.models import DraftStatus, Task, TaskStatus, UserRole
+from app.services import create_draft, register_team_chat, upsert_user
 
 DEADLINE = datetime.now(timezone.utc) + timedelta(days=1)
 DEADLINE_ISO = DEADLINE.isoformat()
@@ -17,16 +17,25 @@ DEADLINE_ISO = DEADLINE.isoformat()
 
 class FakeBot:
     def __init__(self):
+        self.id = 999
         self.actions = []
         self.sent = []
         self.edits = []
+        self.deleted = []
 
     async def send_chat_action(self, chat_id, action):
         self.actions.append((chat_id, action))
 
-    async def send_message(self, chat_id, text, reply_markup=None):
+    async def send_message(
+        self, chat_id, text, reply_markup=None, ephemeral_message_parameters=None
+    ):
         self.sent.append(
-            SimpleNamespace(chat_id=chat_id, text=text, reply_markup=reply_markup)
+            SimpleNamespace(
+                chat_id=chat_id,
+                text=text,
+                reply_markup=reply_markup,
+                ephemeral=ephemeral_message_parameters,
+            )
         )
         return SimpleNamespace(message_id=len(self.sent) + 100)
 
@@ -39,6 +48,12 @@ class FakeBot:
                 reply_markup=reply_markup,
             )
         )
+
+    async def delete_message(self, chat_id, message_id):
+        self.deleted.append((chat_id, message_id))
+
+    async def get_chat_member(self, chat_id, user_id):
+        return SimpleNamespace(status="administrator")
 
 
 class FakeLLM:
@@ -112,12 +127,14 @@ def test_trigger_detection():
     assert pipeline.has_trigger("срок до 16:00")
     assert pipeline.has_trigger("привет, как дела?") is False
     assert pipeline.has_trigger("", reply_to_bot=True)
+    assert pipeline.has_trigger("Саша логист, глянь отчёт", aliases=("Саша логист",))
+    assert pipeline.has_trigger("привет, как дела?", aliases=("Саша логист",)) is False
 
 
 def test_process_text_creates_pending_draft_and_group_notice(monkeypatch):
     manager_id, manager_tg, executor_id, team_chat_id = seed_group()
     fake = FakeLLM(
-        Classification(is_task=True, is_promise=False, confidence=0.9),
+        Classification(is_task=True, is_self_task=False, confidence=0.9),
         [complete_extraction()],
     )
     monkeypatch.setattr(pipeline, "llm", fake)
@@ -149,12 +166,13 @@ def test_process_text_creates_pending_draft_and_group_notice(monkeypatch):
     assert manager_msg.reply_markup is not None
     group_msg = next(m for m in bot.sent if m.chat_id == -1001)
     assert "Поймал задачу" in group_msg.text
+    assert group_msg.ephemeral.receiver_user_id == manager_tg
 
 
 def test_missing_fields_ask_then_clarification_completes(monkeypatch):
     manager_id, manager_tg, _, team_chat_id = seed_group()
     fake = FakeLLM(
-        Classification(is_task=True, is_promise=False, confidence=0.9),
+        Classification(is_task=True, is_self_task=False, confidence=0.9),
         [
             Extraction(title="Прайс", confidence=0.5),
             complete_extraction(),
@@ -203,8 +221,14 @@ def test_missing_fields_ask_then_clarification_completes(monkeypatch):
 def test_personal_promise_goes_to_own_contour(monkeypatch):
     manager_id, manager_tg, _, _ = seed_group()
     fake = FakeLLM(
-        Classification(is_task=False, is_promise=True, confidence=0.9),
-        [Extraction(promise_text="Сам скину договор завтра", deadline_iso=DEADLINE_ISO)],
+        Classification(is_task=True, is_self_task=True, confidence=0.9),
+        [
+            Extraction(
+                title="Скинуть договор",
+                deadline_iso=DEADLINE_ISO,
+                expected_result="Договор отправлен",
+            )
+        ],
     )
     monkeypatch.setattr(pipeline, "llm", fake)
     bot = FakeBot()
@@ -219,20 +243,20 @@ def test_personal_promise_goes_to_own_contour(monkeypatch):
             source_context="Я сам скину договор завтра",
         )
     )
-    assert result == "promise"
+    assert result == "preview"
     with session_scope() as db:
-        promise = db.query(PersonalPromise).one()
-        assert promise.manager_id == manager_id
-        assert "скину договор" in promise.text
+        draft = db.query(pipeline.TaskDraft).one()
+        assert draft.manager_id == manager_id
+        assert draft.executor_id == manager_id
+        assert draft.status == DraftStatus.pending_confirmation
         assert db.query(Task).count() == 0
-        assert db.query(pipeline.TaskDraft).count() == 0
-    assert any("Записал ваше обещание" in m.text for m in bot.sent)
+    assert any("Проверьте поручение" in m.text for m in bot.sent)
 
 
 def test_chatter_ignored_in_private(monkeypatch):
     manager_id, manager_tg, _, _ = seed_group()
     fake = FakeLLM(
-        Classification(is_task=False, is_promise=False, confidence=0.2),
+        Classification(is_task=False, is_self_task=False, confidence=0.2),
         [],
     )
     monkeypatch.setattr(pipeline, "llm", fake)
@@ -249,7 +273,8 @@ def test_chatter_ignored_in_private(monkeypatch):
         )
     )
     assert result == "ignored"
-    assert any("Не вижу конкретного поручения" in m.text for m in bot.sent)
+    assert not any("Не вижу конкретного поручения" in m.text for m in bot.sent)
+    assert not any(m.chat_id == manager_tg for m in bot.sent)
     with session_scope() as db:
         assert db.query(pipeline.TaskDraft).count() == 0
 
@@ -257,7 +282,7 @@ def test_chatter_ignored_in_private(monkeypatch):
 def test_confirm_callback_creates_task_and_notifies_executor(monkeypatch):
     manager_id, manager_tg, executor_id, team_chat_id = seed_group()
     fake = FakeLLM(
-        Classification(is_task=True, is_promise=False, confidence=0.9),
+        Classification(is_task=True, is_self_task=False, confidence=0.9),
         [complete_extraction()],
     )
     monkeypatch.setattr(pipeline, "llm", fake)
@@ -306,7 +331,7 @@ def test_confirm_callback_creates_task_and_notifies_executor(monkeypatch):
 def test_cancel_callback_cancels_draft(monkeypatch):
     manager_id, manager_tg, _, team_chat_id = seed_group()
     fake = FakeLLM(
-        Classification(is_task=True, is_promise=False, confidence=0.9),
+        Classification(is_task=True, is_self_task=False, confidence=0.9),
         [complete_extraction()],
     )
     monkeypatch.setattr(pipeline, "llm", fake)
@@ -347,7 +372,7 @@ def test_cancel_callback_cancels_draft(monkeypatch):
 def test_edit_callback_returns_draft_to_clarification(monkeypatch):
     manager_id, manager_tg, _, team_chat_id = seed_group()
     fake = FakeLLM(
-        Classification(is_task=True, is_promise=False, confidence=0.9),
+        Classification(is_task=True, is_self_task=False, confidence=0.9),
         [complete_extraction()],
     )
     monkeypatch.setattr(pipeline, "llm", fake)
@@ -388,7 +413,7 @@ def test_edit_callback_returns_draft_to_clarification(monkeypatch):
 def test_private_handler_buffers_and_flushes(monkeypatch):
     manager_id, manager_tg, _, _ = seed_group()
     fake = FakeLLM(
-        Classification(is_task=True, is_promise=False, confidence=0.9),
+        Classification(is_task=True, is_self_task=False, confidence=0.9),
         [complete_extraction()],
     )
     monkeypatch.setattr(pipeline, "llm", fake)
@@ -505,7 +530,7 @@ def test_pipeline_corrects_llm_past_deadline(monkeypatch):
     today = datetime.now(tz).date()
     wrong = f"{(today - timedelta(days=2)).isoformat()}T16:00:00+03:00"
     fake = FakeLLM(
-        Classification(is_task=True, is_promise=False, confidence=0.9),
+        Classification(is_task=True, is_self_task=False, confidence=0.9),
         [complete_extraction(deadline_iso=wrong)],
     )
     monkeypatch.setattr(pipeline, "llm", fake)
@@ -526,3 +551,90 @@ def test_pipeline_corrects_llm_past_deadline(monkeypatch):
         assert local.date() == today + timedelta(days=1)
         assert local.strftime("%H:%M") == "16:00"
         assert draft.team_chat_id is None
+
+
+def test_task_command_forces_parsing_without_classifier(monkeypatch):
+    manager_id, manager_tg, executor_id, _ = seed_group()
+    fake = FakeLLM(
+        Classification(is_task=False, is_self_task=False, confidence=0.1),
+        [complete_extraction()],
+    )
+    monkeypatch.setattr(pipeline, "llm", fake)
+    bot = FakeBot()
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=manager_tg, type="private"),
+        from_user=make_tg_user(manager_tg, "boss"),
+        text="/task @sasha сделай прайс до завтра 16:00",
+        reply_to_message=None,
+        message_id=50,
+    )
+    asyncio.run(private.cmd_task(message, bot))
+    assert fake.classify_calls == 0
+    assert fake.extract_calls == 1
+    with session_scope() as db:
+        draft = db.query(pipeline.TaskDraft).one()
+        assert draft.status == DraftStatus.pending_confirmation
+        assert draft.executor_id == executor_id
+    assert any("Проверьте поручение" in m.text for m in bot.sent)
+
+
+def test_task_command_without_text_asks_for_text():
+    bot = FakeBot()
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=1, type="private"),
+        from_user=make_tg_user(1, "boss"),
+        text="/task",
+        reply_to_message=None,
+        message_id=51,
+    )
+    asked = []
+
+    async def answer(*args, **kwargs):
+        asked.append(args or kwargs)
+
+    message.answer = answer
+    asyncio.run(private.cmd_task(message, bot))
+    assert asked
+
+
+def test_group_reply_to_clarification_applies_to_draft(monkeypatch):
+    manager_id, manager_tg, executor_id, team_chat_id = seed_group()
+    with session_scope() as db:
+        draft = create_draft(
+            db,
+            manager_id=manager_id,
+            title="Прайс",
+            description=None,
+            deadline=None,
+            expected_result=None,
+            source_context="Сделай прайс",
+            status=DraftStatus.needs_clarification,
+        )
+        draft.clarification_message_id = 777
+        draft_id = draft.id
+    fake = FakeLLM(
+        Classification(is_task=False, is_self_task=False, confidence=0.1),
+        [complete_extraction()],
+    )
+    monkeypatch.setattr(pipeline, "llm", fake)
+    bot = FakeBot()
+    message = SimpleNamespace(
+        chat=SimpleNamespace(id=-1001, type="supergroup"),
+        from_user=make_tg_user(manager_tg, "boss"),
+        text="@sasha",
+        caption=None,
+        voice=None,
+        audio=None,
+        message_id=30,
+        reply_to_message=SimpleNamespace(
+            message_id=777,
+            from_user=SimpleNamespace(is_bot=True),
+            text="❓ Нужно уточнить",
+        ),
+    )
+    asyncio.run(group.on_group_message(message, bot))
+    with session_scope() as db:
+        draft = db.get(pipeline.TaskDraft, draft_id)
+        assert draft.status == DraftStatus.pending_confirmation
+        assert draft.executor_id == executor_id
+    assert any("Проверьте поручение" in m.text for m in bot.sent)

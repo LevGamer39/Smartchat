@@ -17,7 +17,6 @@ from app.services import (
     get_team_chat,
     get_user_by_telegram_id,
     get_user_by_username,
-    record_personal_promise,
     register_team_chat,
     telegram_full_name,
     transition_task,
@@ -74,18 +73,6 @@ def test_task_card_lifecycle_and_related_models(session):
     with pytest.raises(TaskTransitionError):
         transition_task(session, task, TaskStatus.in_progress)
 
-    promise = record_personal_promise(
-        session,
-        manager_id=manager.id,
-        text="Сам скину договор завтра",
-        deadline=DEADLINE,
-        source_chat_id=-1001,
-        source_message_id=43,
-        source_context="скину сам завтра",
-    )
-    assert promise.status == "open"
-    assert promise.manager_id == manager.id
-
 
 def test_upsert_preserves_roles_and_resolves_username_case_insensitive(session):
     manager = upsert_user(
@@ -130,16 +117,24 @@ class FakeBot:
         self.actions = []
         self.sent = []
         self.edits = []
+        self.deleted = []
+        self.markups = []
+        self._next_id = 100
 
     async def send_chat_action(self, chat_id, action):
         self.actions.append((chat_id, action))
 
-    async def send_message(self, chat_id, text):
+    async def send_message(self, chat_id, text, reply_markup=None):
         self.sent.append((chat_id, text))
-        return SimpleNamespace(message_id=100)
+        self.markups.append(reply_markup)
+        self._next_id += 1
+        return SimpleNamespace(message_id=self._next_id)
 
     async def edit_message_text(self, **kwargs):
         self.edits.append(kwargs)
+
+    async def delete_message(self, chat_id, message_id):
+        self.deleted.append((chat_id, message_id))
 
 
 def make_tg_user(user_id, username="user", first_name="Имя", last_name=None, is_bot=False):
@@ -161,10 +156,9 @@ def test_start_onboarding_and_role_selection():
     )
     asyncio.run(start.cmd_start(message, bot))
 
-    assert bot.actions and bot.edits
-    edit = bot.edits[-1]
-    assert edit["text"] == start.ONBOARDING_TEXT
-    assert edit["reply_markup"] == role_keyboard()
+    assert bot.sent[-1][0] == 501
+    assert bot.sent[-1][1] == start.ONBOARDING_TEXT
+    assert bot.markups[-1] == role_keyboard()
     with session_scope() as db:
         assert get_user_by_telegram_id(db, 501) is None
 
@@ -301,6 +295,53 @@ def test_help_has_telegram_link_button():
     markup = telegram_link_keyboard()
     datas = [b.callback_data for row in markup.inline_keyboard for b in row]
     assert datas == ["tg_link:code"]
+
+
+def test_ui_slots_delete_notices_and_edit_main():
+    from app import ui
+
+    bot = FakeBot()
+
+    async def run():
+        await ui.send_private(bot, 900, "уведомление 1", slot="notice")
+        await ui.send_private(bot, 900, "уведомление 2", slot="notice")
+        assert len(bot.deleted) == 1
+        assert bot.sent[-1][1] == "уведомление 2"
+        await ui.send_private(bot, 900, "основное 1", slot="main")
+        await ui.send_private(bot, 900, "основное 2", slot="main")
+        assert bot.edits[-1]["text"] == "основное 2"
+        await ui.send_private(bot, 900, "меню 1", slot="menu")
+        await ui.send_private(bot, 900, "меню 2", slot="menu")
+        assert len([d for d in bot.deleted if d[0] == 900]) == 2
+
+    asyncio.run(run())
+
+
+def test_alias_resolution_maps_alias_to_bot_user(session, monkeypatch):
+    from app import pipeline
+    from app.services import find_users_by_alias
+
+    manager = upsert_user(
+        session, telegram_id=100, username="boss", full_name="Иван", role=UserRole.manager
+    )
+    executor = upsert_user(session, telegram_id=101, username="sasha", full_name="Саша")
+    monkeypatch.setattr(
+        "app.services.get_user_aliases", lambda s: [("Саша логист", 101)]
+    )
+    found = find_users_by_alias(session, "Саша логист, глянь прайс")
+    assert [u.id for u in found] == [executor.id]
+    assert find_users_by_alias(session, "Сашенька, привет") == []
+
+    monkeypatch.setattr(
+        pipeline, "find_users_by_alias", lambda s, t: [executor]
+    )
+    from app.llm import Extraction
+
+    resolved = pipeline._resolve_executor(
+        session, Extraction(title="Прайс"), "Саша логист, глянь прайс"
+    )
+    assert resolved is not None and resolved.id == executor.id
+    assert manager.id != resolved.id
 
 
 def test_group_add_registers_chat_and_manager():

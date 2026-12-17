@@ -5,6 +5,7 @@ from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.types import CallbackQuery, Message
 
+from app import ui
 from app.database import session_scope
 from app.keyboards import role_keyboard, telegram_link_keyboard
 from app.models import User, UserRole
@@ -14,7 +15,6 @@ from app.services import (
     telegram_full_name,
     upsert_user,
 )
-from app.ux import send_progress, update_progress
 
 router = Router(name="private_start")
 
@@ -33,11 +33,14 @@ ONBOARDING_TEXT = (
 HELP_TEXT = (
     "📋 Как пользоваться\n\n"
     "1. Выберите роль командой /start.\n"
-    "2. Добавьте меня в рабочий групповой чат — поручения из переписки я буду "
+    "2. Пришлите поручение текстом или голосовым — я соберу карточку на подтверждение. "
+    "Если не распознал, пришлите командой /task <текст>.\n"
+    "3. Добавьте меня в рабочий групповой чат — поручения из переписки я буду "
     "ловить и присылать вам на подтверждение в личку.\n"
-    "3. Важно: в BotFather отключите Group Privacy (/setprivacy → Disable), "
+    "4. Важно: в BotFather отключите Group Privacy (/setprivacy → Disable), "
     "иначе я не вижу сообщения группы.\n\n"
-    "Команды: /start — профиль и роль, /help — эта справка."
+    "Команды: /start — профиль и роль, /task — создать поручение, "
+    "/help — эта справка."
 )
 
 
@@ -60,12 +63,11 @@ async def cmd_start(message: Message, bot: Bot) -> None:
         has_user = user is not None
         text = welcome_text(user) if user else ONBOARDING_TEXT
 
-    progress = await send_progress(bot, message.chat.id, "⏳ Проверяю профиль...")
-    await update_progress(
+    await ui.send_private(
         bot,
         message.chat.id,
-        progress.message_id,
         text,
+        slot="menu",
         reply_markup=telegram_link_keyboard() if has_user else role_keyboard(),
     )
 
@@ -97,25 +99,29 @@ async def choose_role(callback: CallbackQuery, bot: Bot) -> None:
         text = welcome_text(user)
 
     await callback.answer(f"Роль сохранена: {ROLE_TITLES[role]}")
-    await update_progress(
-        bot,
-        callback.message.chat.id,
-        callback.message.message_id,
-        text,
-        reply_markup=telegram_link_keyboard(),
-    )
+    try:
+        await bot.edit_message_text(
+            chat_id=callback.message.chat.id,
+            message_id=callback.message.message_id,
+            text=text,
+            reply_markup=telegram_link_keyboard(),
+        )
+    except Exception:
+        pass
 
 
 async def _send_link_code(bot: Bot, chat_id: int, telegram_id: int) -> None:
     with session_scope() as session:
         link = create_telegram_link_code(session, telegram_id=telegram_id)
         code = link.code
-    await bot.send_message(
+    await ui.send_private(
+        bot,
         chat_id,
         "🔗 Код для привязки Telegram\n\n"
         f"{code}\n\n"
         "Введите его на сайте в разделе «Telegram». "
         "Код действует 1 час и используется один раз.",
+        slot="notice",
     )
 
 
@@ -143,5 +149,11 @@ async def on_telegram_link_text(message: Message, bot: Bot) -> None:
 
 
 @router.message(Command("help"), F.chat.type == "private")
-async def cmd_help(message: Message) -> None:
-    await message.answer(HELP_TEXT, reply_markup=telegram_link_keyboard())
+async def cmd_help(message: Message, bot: Bot) -> None:
+    await ui.send_private(
+        bot,
+        message.chat.id,
+        HELP_TEXT,
+        slot="menu",
+        reply_markup=telegram_link_keyboard(),
+    )

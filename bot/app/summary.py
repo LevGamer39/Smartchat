@@ -12,7 +12,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 from app import config
 from app.database import session_scope
-from app.models import PersonalPromise, Task, TaskProof, TaskStatus, User, UserRole
+from app.models import Task, TaskProof, TaskStatus, User, UserRole
 from app.pipeline import format_deadline, send_user_dm
 
 logger = logging.getLogger(__name__)
@@ -40,11 +40,10 @@ class Digest:
     blockers: list[tuple[Task, str]] = field(default_factory=list)
     acceptance: list[Task] = field(default_factory=list)
     today: list[Task] = field(default_factory=list)
-    promises: list[PersonalPromise] = field(default_factory=list)
 
     @property
     def empty(self) -> bool:
-        return not (self.blockers or self.acceptance or self.today or self.promises)
+        return not (self.blockers or self.acceptance or self.today)
 
 
 def _blocker_reason(session, task: Task) -> str:
@@ -81,15 +80,6 @@ def collect_digest(manager_id: UUID, *, now: datetime | None = None) -> Digest:
                     deadline = deadline.replace(tzinfo=timezone.utc)
                 if deadline.astimezone(ZoneInfo(config.BOT_TIMEZONE)).date() == local_today:
                     digest.today.append(task)
-        digest.promises = (
-            session.query(PersonalPromise)
-            .filter(
-                PersonalPromise.manager_id == manager_id,
-                PersonalPromise.status == "open",
-            )
-            .order_by(PersonalPromise.deadline)
-            .all()
-        )
     return digest
 
 
@@ -102,7 +92,7 @@ def build_digest_text(digest: Digest, *, now: datetime | None = None) -> str:
         "",
     ]
 
-    lines.append("🔴 КРИТИЧЕСКИЕ БЛОКЕРЫ")
+    lines.append("⚠ ПРЕПЯТСТВИЯ")
     if digest.blockers:
         for task, reason in digest.blockers[:BLOCK_LIMIT]:
             lines.append(f"• {task.title} — {reason}")
@@ -127,15 +117,6 @@ def build_digest_text(digest: Digest, *, now: datetime | None = None) -> str:
             lines.append(f"• {task.title} — до {format_deadline(task.deadline)}")
     else:
         lines.append("• нет")
-    lines.append("")
-
-    lines.append("⚪ МОИ ОБЕЩАНИЯ")
-    if digest.promises:
-        for promise in digest.promises[:BLOCK_LIMIT]:
-            when = format_deadline(promise.deadline) if promise.deadline else "без срока"
-            lines.append(f"• {promise.text} — {when}")
-    else:
-        lines.append("• нет")
 
     return "\n".join(lines)
 
@@ -150,7 +131,7 @@ def summary_keyboard(digest: Digest) -> InlineKeyboardMarkup:
                     callback_data=f"mg:message:{task.id}",
                 ),
                 InlineKeyboardButton(
-                    text="🛠 Решить блокер",
+                    text="▶️ Продолжить",
                     callback_data=f"mg:resolve:{task.id}",
                 ),
             ]
@@ -198,11 +179,15 @@ async def send_morning_summary(manager_id: UUID) -> bool:
         telegram_id = manager.telegram_id if manager else None
     if telegram_id is None:
         return False
-    return await send_user_dm(
-        _bot,
-        telegram_id,
-        build_digest_text(digest),
-        summary_keyboard(digest),
+    return (
+        await send_user_dm(
+            _bot,
+            telegram_id,
+            build_digest_text(digest),
+            summary_keyboard(digest),
+            slot="summary",
+        )
+        is not None
     )
 
 

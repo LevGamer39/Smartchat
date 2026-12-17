@@ -41,7 +41,7 @@ BOT_TIMEZONE = _str("BOT_TIMEZONE", "Europe/Moscow")
 
 # Контекстная склейка: сколько живёт буфер и сколько ждём тишину перед разбором.
 CONTEXT_TTL_SECONDS = _int("CONTEXT_TTL_SECONDS", 180)
-CONTEXT_DEBOUNCE_SECONDS = _float("CONTEXT_DEBOUNCE_SECONDS", 3.0)
+CONTEXT_DEBOUNCE_SECONDS = _float("CONTEXT_DEBOUNCE_SECONDS", 10.0)
 CLASSIFIER_MIN_CONFIDENCE = _float("CLASSIFIER_MIN_CONFIDENCE", 0.5)
 
 # STT (faster-whisper), модель скачивается при первом голосовом.

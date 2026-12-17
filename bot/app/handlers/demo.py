@@ -5,7 +5,7 @@ from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from app import demo, scheduler, summary
+from app import demo, scheduler, summary, ui
 from app.database import session_scope
 from app.models import UserRole
 from app.services import telegram_full_name, upsert_user
@@ -29,7 +29,7 @@ def demo_keyboard() -> InlineKeyboardMarkup:
 
 
 @router.message(Command("demo"), F.chat.type == "private")
-async def cmd_demo(message: Message) -> None:
+async def cmd_demo(message: Message, bot: Bot) -> None:
     if message.from_user is None:
         return
     with session_scope() as session:
@@ -41,7 +41,9 @@ async def cmd_demo(message: Message) -> None:
             role=UserRole.manager,
         )
         demo.seed_demo(session, manager.id)
-    await message.answer(DEMO_TEXT, reply_markup=demo_keyboard())
+    await ui.send_private(
+        bot, message.chat.id, DEMO_TEXT, slot="menu", reply_markup=demo_keyboard()
+    )
 
 
 @router.callback_query(F.data.startswith("demo:"))
@@ -65,7 +67,12 @@ async def on_demo_action(callback: CallbackQuery, bot: Bot) -> None:
     if action == "seed":
         await callback.answer("Демо-сценарий загружен")
         if callback.message is not None:
-            await bot.send_message(callback.message.chat.id, "🔄 Демо-сценарий перезалит.")
+            await ui.send_private(
+                bot,
+                callback.message.chat.id,
+                "🔄 Демо-сценарий перезалит.",
+                slot="notice",
+            )
         return
     if action == "morning":
         await callback.answer("Собираю сводку")

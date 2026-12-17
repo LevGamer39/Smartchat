@@ -116,7 +116,11 @@ async def on_draft_action(callback: CallbackQuery, bot: Bot) -> None:
 
     if result == "confirm":
         delivered = await pipeline.send_user_dm(
-            bot, executor_tg, executor_card, reply_markup=executor_keyboard(task_id)
+            bot,
+            executor_tg,
+            executor_card,
+            reply_markup=executor_keyboard(task_id),
+            slot=f"task:{task_id}",
         )
         if not delivered:
             await pipeline.send_user_dm(

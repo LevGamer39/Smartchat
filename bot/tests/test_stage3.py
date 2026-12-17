@@ -22,6 +22,7 @@ class FakeBot:
         self.sent = []
         self.edits = []
         self.voices = []
+        self.deleted = []
 
     async def send_message(self, chat_id, text, reply_markup=None):
         self.sent.append(
@@ -31,6 +32,9 @@ class FakeBot:
 
     async def edit_message_text(self, chat_id, message_id, text, reply_markup=None):
         self.edits.append(SimpleNamespace(chat_id=chat_id, text=text))
+
+    async def delete_message(self, chat_id, message_id):
+        self.deleted.append((chat_id, message_id))
 
     async def send_voice(self, chat_id, voice):
         self.voices.append((chat_id, voice))
@@ -156,9 +160,9 @@ def test_free_text_blocker_marks_task_and_alerts_manager(monkeypatch):
         assert db.get(Task, task_id).status == TaskStatus.blocked
         assert db.query(TaskProof).count() == 1
     alert = next(m for m in bot.sent if m.chat_id == manager_tg)
-    assert "Блокер" in alert.text
+    assert "Препятствие" in alert.text
     assert alert.reply_markup is not None
-    assert any("Похоже на блокер" in m.text for m in bot.sent)
+    assert any("Похоже на препятствие" in m.text for m in bot.sent)
 
 
 def test_submit_then_manager_accepts(monkeypatch):

@@ -8,11 +8,10 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete
 
 from app import config
-from app.models import PersonalPromise, Task, TaskStatus, User
+from app.models import Task, TaskStatus, User
 from app.services import (
     add_task_proof,
     create_task,
-    record_personal_promise,
     transition_task,
     upsert_user,
 )
@@ -24,7 +23,6 @@ DEMO_EXECUTORS = [
     (910000003, "ivan_p", "Иван П."),
     (910000004, "artem_s", "Артём С."),
 ]
-DEMO_PROMISES = ["Согласовать бюджет с партнёром", "Перезвонить Олегу по аренде"]
 
 
 def _at(day, hour: int, minute: int = 0) -> datetime:
@@ -37,18 +35,12 @@ def _at(day, hour: int, minute: int = 0) -> datetime:
 def seed_demo(
     session, manager_id: UUID, *, now: datetime | None = None
 ) -> dict[str, UUID]:
-    """Перезаливает демо-задачи и обещания руководителя, возвращает id задач."""
+    """Перезаливает демо-задачи руководителя, возвращает id задач."""
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(ZoneInfo(config.BOT_TIMEZONE)).date()
     tomorrow = today + timedelta(days=1)
 
     session.execute(delete(Task).where(Task.source_context == DEMO_MARKER))
-    session.execute(
-        delete(PersonalPromise).where(
-            PersonalPromise.manager_id == manager_id,
-            PersonalPromise.text.in_(DEMO_PROMISES),
-        )
-    )
     session.flush()
 
     people = {}
@@ -110,18 +102,6 @@ def seed_demo(
         _at(today, 19),
         "Подписанный договор",
     )
-
-    for text, deadline in (
-        (DEMO_PROMISES[0], _at(today, 14)),
-        (DEMO_PROMISES[1], _at(today, 12, 30)),
-    ):
-        record_personal_promise(
-            session,
-            manager_id=manager_id,
-            text=text,
-            deadline=deadline,
-            source_context=DEMO_MARKER,
-        )
 
     return {
         "blocked": blocked.id,

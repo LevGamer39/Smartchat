@@ -19,7 +19,7 @@ class LLMError(RuntimeError):
 @dataclass
 class Classification:
     is_task: bool
-    is_promise: bool
+    is_self_task: bool
     confidence: float
     reason: str = ""
 
@@ -31,7 +31,6 @@ class Extraction:
     executor_username: str | None = None
     deadline_iso: str | None = None
     expected_result: str | None = None
-    promise_text: str | None = None
     confidence: float = 0.0
     missing_fields: list[str] = field(default_factory=list)
     clarification_question: str | None = None
@@ -53,31 +52,30 @@ class AcceptanceCheck:
 
 
 CLASSIFIER_PROMPT = """Ты — классификатор рабочих сообщений в Telegram.
-Верни строго JSON: {"is_task": bool, "is_promise": bool, "confidence": 0..1, "reason": str}.
-is_task — поручение ДРУГОМУ сотруднику сделать работу к сроку: обращение к @username или по имени сотрудника, «сделай», «подготовь», «скинь», «проверь».
-is_promise — обязательство самого автора сделать что-то самому: глаголы 1-го лица («я сделаю», «согласую», «перезвоню», «отправлю», «скину сам») или «напомни мне».
-Если автор говорит о своих действиях от первого лица — is_promise=true, is_task=false, даже если указан срок («до 14:00»).
-Сообщения не про работу (болтовня, приветствия) — is_task=false, is_promise=false.
+Верни строго JSON: {"is_task": bool, "is_self_task": bool, "confidence": 0..1, "reason": str}.
+is_task — есть работа с результатом и/или сроком: «сделай», «подготовь», «скинь», «проверь», «согласую», «перезвоню».
+is_self_task — автор говорит о своей работе от первого лица («я сделаю», «согласую», «перезвоню», «скину сам») или «напомни мне».
+Болтовня, приветствия, вопросы без работы — is_task=false.
 Примеры:
-«Согласую бюджет с партнёром до 14:00» → {"is_task": false, "is_promise": true}
-«Я сам перезвоню Олегу» → {"is_task": false, "is_promise": true}
-«Саша @sasha, подготовь прайс до завтра» → {"is_task": true, "is_promise": false}
-«Привет, как дела?» → {"is_task": false, "is_promise": false}"""
+«Согласую бюджет с партнёром до 14:00» → {"is_task": true, "is_self_task": true}
+«Я сам перезвоню Олегу завтра» → {"is_task": true, "is_self_task": true}
+«Саша @sasha, подготовь прайс до завтра» → {"is_task": true, "is_self_task": false}
+«Привет, как дела?» → {"is_task": false, "is_self_task": false}"""
 
 EXTRACTOR_PROMPT = """Ты — ассистент руководителя. Извлеки поручение из текста и контекста.
 Верни строго JSON с полями:
 title, description, executor_username (только @username из текста без @, не имя; иначе null),
 deadline_iso (ISO 8601 со смещением {timezone} или null), expected_result (критерий приёмки или null),
-promise_text (если это личное обещание руководителя, иначе null),
 confidence (0..1), missing_fields (список строк), clarification_question (строка или null).
+Если автор говорит о себе («я сделаю», «согласую»), executor_username=null — исполнитель сам автор.
 Не выдумывай срок и исполнителя. Если непонятно — перечисли в missing_fields.
 Относительные сроки («сегодня», «завтра», «до пятницы») считай от {now_iso}, дедлайн всегда в будущем.
 Текущее время: {now_iso}. Часовой пояс: {timezone}."""
 
-BLOCKER_PROMPT = """Определи, есть ли в ответе исполнителя признаки простоя/блокера
+BLOCKER_PROMPT = """Определи, есть ли в ответе исполнителя признаки паузы/препятствия
 (жду, не ответили, нет доступа, застрял, не прислали и т.п.).
 Верни JSON: {"has_blocker": bool, "reason": str, "confidence": 0..1}.
-Блокер важнее нажатой кнопки «Всё по плану»."""
+Препятствие важнее нажатой кнопки «Всё по плану»."""
 
 ACCEPTANCE_PROMPT = """Сравни ожидаемый результат и присланный. Верни JSON:
 {"matches": bool, "confidence": 0..1, "summary": str, "gaps": [str]}."""
@@ -165,7 +163,7 @@ class OllamaLLM:
         data = await self._chat_json(CLASSIFIER_PROMPT, user, num_predict=128)
         return Classification(
             is_task=_as_bool(data.get("is_task")),
-            is_promise=_as_bool(data.get("is_promise")),
+            is_self_task=_as_bool(data.get("is_self_task")),
             confidence=_as_float(data.get("confidence")),
             reason=_as_str(data.get("reason")) or "",
         )
@@ -185,7 +183,6 @@ class OllamaLLM:
             ),
             deadline_iso=_as_str(data.get("deadline_iso") or data.get("deadline")),
             expected_result=_as_str(data.get("expected_result")),
-            promise_text=_as_str(data.get("promise_text")),
             confidence=_as_float(data.get("confidence")),
             missing_fields=_as_list(data.get("missing_fields")),
             clarification_question=_as_str(data.get("clarification_question")),

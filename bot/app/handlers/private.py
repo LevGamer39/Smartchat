@@ -17,6 +17,7 @@ from app.services import (
     clear_pending_action,
     get_active_draft_for_manager,
     get_active_task_for_executor,
+    get_draft_by_clarification_message,
     get_open_draft_for_manager,
     get_pending_action,
     get_user_by_telegram_id,
@@ -32,8 +33,6 @@ _progress: dict[tuple[int, int], int] = {}
 RESULT_TEXTS = {
     "preview": "✅ Карточка отправлена ниже. Проверьте и подтвердите.",
     "clarify": "❓ Нужно уточнить — вопрос отправил сообщением ниже.",
-    "promise": "📝 Записал ваше обещание в личный контур.",
-    "ignored": "🤔 Не вижу конкретного поручения.",
     "not_found": "Не нашёл профиль. Нажмите /start.",
     "error": "⚠️ Не смог разобрать сообщение. Попробуйте ещё раз позже.",
 }
@@ -60,6 +59,12 @@ async def _show_progress(
 async def _finish_progress(bot: Bot, key: tuple[int, int], chat_id: int, result: str) -> None:
     message_id = _progress.pop(key, None)
     if message_id is None:
+        return
+    if result == "ignored":
+        try:
+            await bot.delete_message(chat_id=chat_id, message_id=message_id)
+        except TelegramAPIError:
+            pass
         return
     try:
         await bot.edit_message_text(
@@ -147,6 +152,42 @@ async def cmd_cancel(message: Message) -> None:
     await message.answer("❌ Черновик отменён.")
 
 
+@router.message(Command("task"), F.chat.type == "private")
+async def cmd_task(message: Message, bot: Bot) -> None:
+    if message.from_user is None:
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    body = parts[1].strip() if len(parts) > 1 else ""
+    if not body and message.reply_to_message is not None:
+        body = (message.reply_to_message.text or message.reply_to_message.caption or "").strip()
+    if not body:
+        await message.answer("Пришлите задачу: /task <текст> или ответьте /task на сообщение.")
+        return
+    with session_scope() as session:
+        user = get_user_by_telegram_id(session, message.from_user.id)
+        if user is None:
+            await message.answer("Сначала нажмите /start, чтобы выбрать роль.")
+            return
+        manager_id = user.id
+    key = (message.chat.id, message.from_user.id)
+    await _show_progress(bot, key, message.chat.id, "⏳ Разбираю задачу...")
+    try:
+        result = await pipeline.process_text(
+            bot,
+            manager_id=manager_id,
+            text=body,
+            source_chat_id=message.chat.id,
+            source_message_id=message.message_id,
+            source_context=body,
+            private=True,
+            force_task=True,
+        )
+    except Exception:
+        logger.exception("Ошибка принудительного разбора задачи")
+        result = "error"
+    await _finish_progress(bot, key, message.chat.id, result)
+
+
 @router.message(F.chat.type == "private")
 async def on_private_message(message: Message, bot: Bot) -> None:
     if message.from_user is None:
@@ -169,6 +210,20 @@ async def on_private_message(message: Message, bot: Bot) -> None:
             else None
         )
         draft_id = draft.id if draft else None
+
+    reply = getattr(message, "reply_to_message", None)
+    if (
+        role == UserRole.manager
+        and reply is not None
+        and reply.from_user is not None
+        and reply.from_user.is_bot
+    ):
+        with session_scope() as session:
+            linked = get_draft_by_clarification_message(
+                session, manager_id=user_id, message_id=reply.message_id
+            )
+            if linked is not None:
+                draft_id = linked.id
 
     # Руководитель, которому назначена активная задача, отвечает как исполнитель,
     # если ждёт сдачи/блокера по ней (кнопки task:*), а не mg:*.

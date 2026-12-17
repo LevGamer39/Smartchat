@@ -26,7 +26,7 @@ def executor_keyboard(task_id: UUID) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="📎 Сдать результат", callback_data=f"task:submit:{task_id}")],
-            [InlineKeyboardButton(text="⚠ Есть блокер", callback_data=f"task:blocker:{task_id}")],
+            [InlineKeyboardButton(text="⏸ Пауза", callback_data=f"task:blocker:{task_id}")],
         ]
     )
 
@@ -35,7 +35,7 @@ def checkin_keyboard(task_id: UUID) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="✓ Всё по плану", callback_data=f"task:plan:{task_id}")],
-            [InlineKeyboardButton(text="⚠ Есть блокер", callback_data=f"task:blocker:{task_id}")],
+            [InlineKeyboardButton(text="⏸ Пауза", callback_data=f"task:blocker:{task_id}")],
             [InlineKeyboardButton(text="📎 Сдать результат", callback_data=f"task:submit:{task_id}")],
         ]
     )

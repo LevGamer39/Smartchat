@@ -8,7 +8,7 @@ from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import CallbackQuery, Message
 
-from app import pipeline
+from app import pipeline, ui
 from app.database import session_scope
 from app.keyboards import (
     acceptance_keyboard,
@@ -60,6 +60,18 @@ async def _edit(bot: Bot, callback: CallbackQuery, text: str) -> None:
         )
     except TelegramAPIError:
         await bot.send_message(callback.message.chat.id, text)
+
+
+async def _prompt(callback: CallbackQuery, bot: Bot, text: str) -> None:
+    """Вопрос после кнопки: в группе — виден только нажавшему, в личке — уведомление."""
+    if callback.message is None:
+        return
+    if callback.message.chat.type != "private":
+        await ui.send_group(
+            bot, callback.message.chat.id, text, callback_query_id=callback.id
+        )
+        return
+    await pipeline.send_user_dm(bot, callback.message.chat.id, text)
 
 
 async def _proof_from_message(bot: Bot, message: Message) -> tuple[str, ProofKind, str | None] | None:
@@ -152,7 +164,11 @@ async def submit_result(
         if verdict.gaps:
             lines.append("Чего не хватает: " + "; ".join(verdict.gaps))
     await pipeline.send_user_dm(
-        bot, manager_tg, "\n".join(lines), acceptance_keyboard(task_id)
+        bot,
+        manager_tg,
+        "\n".join(lines),
+        acceptance_keyboard(task_id),
+        slot=f"task:{task_id}",
     )
     if file_id:
         try:
@@ -199,14 +215,18 @@ async def mark_blocked(
 
     if manager_tg is not None:
         alert = (
-            "🔴 Блокер у исполнителя\n\n"
+            "⚠ Препятствие у исполнителя\n\n"
             f"Задача: {title}\n"
             f"Исполнитель: {executor_name}\n"
             f"Дедлайн: {pipeline.format_deadline(deadline)}\n"
             f"Причина: {_short(text, 700)}"
         )
         await pipeline.send_user_dm(
-            bot, manager_tg, alert, blocker_alert_keyboard(task_id)
+            bot,
+            manager_tg,
+            alert,
+            blocker_alert_keyboard(task_id),
+            slot=f"task:{task_id}",
         )
         if file_id:
             try:
@@ -262,7 +282,7 @@ async def on_executor_message(message: Message, bot: Bot, user_id: UUID) -> None
                 file_id=file_id,
             )
             await pipeline.send_user_dm(
-                bot, message.chat.id, "🔴 Блокер передал руководителю."
+                bot, message.chat.id, "⏸ Пауза передана руководителю."
             )
             return
 
@@ -295,7 +315,7 @@ async def on_executor_message(message: Message, bot: Bot, user_id: UUID) -> None
             file_id=file_id,
         )
         await pipeline.send_user_dm(
-            bot, message.chat.id, "🔴 Похоже на блокер — передал руководителю."
+            bot, message.chat.id, "⏸ Похоже на препятствие — передал руководителю."
         )
         return
 
@@ -422,12 +442,11 @@ async def on_task_button(callback: CallbackQuery, bot: Bot) -> None:
             set_pending_action(session, user_id=user.id, action=action, task_id=task_id)
             await callback.answer("Жду ответ")
             prompt = (
-                "Что случилось? Опишите блокер текстом или голосовым — передам руководителю."
+                "Что случилось? Опишите препятствие текстом или голосовым — передам руководителю."
                 if action == "blocker"
                 else "Пришлите результат текстом, голосовым или файлом."
             )
-            if callback.message is not None:
-                await pipeline.send_user_dm(bot, callback.message.chat.id, prompt)
+            await _prompt(callback, bot, prompt)
             return
 
         if action in {"accept", "rework"}:
@@ -460,12 +479,11 @@ async def on_task_button(callback: CallbackQuery, bot: Bot) -> None:
             )
     else:
         await _edit(bot, callback, f"🎙 На доработке: {title}")
-        if callback.message is not None:
-            await pipeline.send_user_dm(
-                bot,
-                callback.message.chat.id,
-                "Что доработать? Пришлите текст или голосовое — перешлю исполнителю.",
-            )
+        await _prompt(
+            callback,
+            bot,
+            "Что доработать? Пришлите текст или голосовое — перешлю исполнителю.",
+        )
 
 
 @router.callback_query(F.data == "summary:checkin")
@@ -479,9 +497,17 @@ async def on_summary_checkin(callback: CallbackQuery, bot: Bot) -> None:
         manager_id = user.id if user else None
     sent = await scheduler.send_checkins(bot, force=True, manager_id=manager_id)
     if callback.message is not None:
-        await pipeline.send_user_dm(
-            bot, callback.message.chat.id, f"🎙 Отправил чек-инов: {sent}"
-        )
+        if callback.message.chat.type != "private":
+            await ui.send_group(
+                bot,
+                callback.message.chat.id,
+                f"🎙 Отправил чек-инов: {sent}",
+                callback_query_id=callback.id,
+            )
+        else:
+            await pipeline.send_user_dm(
+                bot, callback.message.chat.id, f"🎙 Отправил чек-инов: {sent}"
+            )
 @router.callback_query(F.data.startswith("mg:"))
 async def on_manager_alert(callback: CallbackQuery, bot: Bot) -> None:
     if callback.from_user is None:
@@ -520,10 +546,10 @@ async def on_manager_alert(callback: CallbackQuery, bot: Bot) -> None:
             await callback.answer("Жду текст")
         elif action == "resolve":
             if task.status != TaskStatus.blocked:
-                await callback.answer("Задача не в блокере.", show_alert=True)
+                await callback.answer("Задача не на паузе.", show_alert=True)
                 return
             transition_task(session, task, TaskStatus.in_progress)
-            await callback.answer("Блокер снят")
+            await callback.answer("Пауза снята")
         else:
             await callback.answer("Неизвестное действие.", show_alert=True)
             return
@@ -536,16 +562,17 @@ async def on_manager_alert(callback: CallbackQuery, bot: Bot) -> None:
                 executor_tg,
                 f"📅 По задаче «{title}» новый дедлайн: {deadline_text}.",
                 reply_markup=checkin_keyboard(task_id),
+                slot=f"task:{task_id}",
             )
         return
 
     if action == "resolve":
-        await _edit(bot, callback, f"🛠 Блокер снят: {title}")
+        await _edit(bot, callback, f"▶️ Пауза снята: {title}")
         if executor_tg is not None:
             await pipeline.send_user_dm(
                 bot,
                 executor_tg,
-                f"🛠 Руководитель снял блокер по задаче «{title}». Продолжайте.",
+                f"▶️ Руководитель снял паузу по задаче «{title}». Продолжайте.",
             )
         return
 
@@ -555,4 +582,4 @@ async def on_manager_alert(callback: CallbackQuery, bot: Bot) -> None:
             if action == "remind"
             else "Что написать исполнителю? Пришлите текст — перешлю по задаче."
         )
-        await pipeline.send_user_dm(bot, callback.message.chat.id, prompt)
+        await _prompt(callback, bot, prompt)

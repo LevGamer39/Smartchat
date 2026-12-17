@@ -5,7 +5,12 @@ import asyncio
 import logging
 
 from aiogram import Bot, Dispatcher
-from aiogram.types import BotCommand
+from aiogram.types import (
+    BotCommand,
+    BotCommandScopeAllGroupChats,
+    BotCommandScopeAllPrivateChats,
+    BotCommandScopeDefault,
+)
 
 from app import config, pipeline
 from app import scheduler as task_scheduler
@@ -15,8 +20,15 @@ from app.middlewares import MemberSyncMiddleware
 
 COMMANDS = [
     BotCommand(command="start", description="Профиль и выбор роли"),
+    BotCommand(command="task", description="Создать поручение из текста"),
     BotCommand(command="help", description="Справка"),
     BotCommand(command="cancel", description="Отменить черновик"),
+]
+
+GROUP_COMMANDS = [
+    BotCommand(command="task", description="Создать поручение из текста", is_ephemeral=True),
+    BotCommand(command="help", description="Справка", is_ephemeral=True),
+    BotCommand(command="cancel", description="Отменить черновик", is_ephemeral=True),
 ]
 
 
@@ -40,7 +52,13 @@ async def main() -> None:
     bot = Bot(token=config.BOT_TOKEN)
     dp = build_dispatcher()
     try:
-        await bot.set_my_commands(COMMANDS)
+        await bot.delete_my_commands(scope=BotCommandScopeDefault())
+        await bot.set_my_commands(
+            COMMANDS, scope=BotCommandScopeAllPrivateChats()
+        )
+        await bot.set_my_commands(
+            GROUP_COMMANDS, scope=BotCommandScopeAllGroupChats()
+        )
         task_scheduler.start(bot)
         await dp.start_polling(bot)
     finally:

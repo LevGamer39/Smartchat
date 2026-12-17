@@ -200,6 +200,7 @@ class TaskDraft(Base):
 
     missing_fields = Column(JSONB, nullable=True)
     clarification_question = Column(Text, nullable=True)
+    clarification_message_id = Column(BigInteger, nullable=True)
     status = Column(
         SAEnum(DraftStatus, name="bot_draft_status"),
         nullable=False,
@@ -215,24 +216,6 @@ class TaskDraft(Base):
 
     manager = relationship("User", foreign_keys=[manager_id])
     executor = relationship("User", foreign_keys=[executor_id])
-
-
-class PersonalPromise(Base):
-    __tablename__ = "bot_personal_promises"
-
-    id = uuid_pk()
-    manager_id = Column(
-        UUID(as_uuid=True), ForeignKey("bot_users.id"), nullable=False
-    )
-    text = Column(Text, nullable=False)
-    deadline = Column(DateTime(timezone=True), nullable=True)
-    source_chat_id = Column(BigInteger, nullable=True)
-    source_message_id = Column(BigInteger, nullable=True)
-    source_context = Column(Text, nullable=True)
-    status = Column(String(32), nullable=False, default="open")
-    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
-
-    manager = relationship("User")
 
 
 class PendingAction(Base):
