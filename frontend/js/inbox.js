@@ -9,7 +9,7 @@ function persist(key,value){
 }
 function inbox(){
  const read=readJSON(inboxKey,[])
- return state.tasks.filter(t=>['block','review','late'].includes(t.status)).map(t=>({
+ return state.tasks.filter(t=>['block','review','late','revision'].includes(t.status)).map(t=>({
   // status в id: смена статуса снова показывает уведомление непрочитанным
   id:'task-'+t.id+'-'+t.status,task:t.id,title:labels[t.status],body:t.title,project:t.project,status:t.status,read:read.includes('task-'+t.id+'-'+t.status),
  }))
@@ -34,5 +34,5 @@ function notifications(tab){
  return `<div class="panel-title"><h2>Уведомления</h2>${closeButton()}</div>
  <div class="inbox-tabs">${tabs}${count?'<button data-ui="read">Отметить все прочитанными</button>':''}</div>
  <div class="event-list">${rows||'<div class="caught">'+icon('bell')+'<b>Новых уведомлений нет</b><small>Здесь появятся обновления по поручениям.</small></div>'}</div>
- <a class="btn summary-link" href="/morning">Открыть утреннюю сводку</a>`
+ ${isManager()?'<a class="btn summary-link" href="/morning">Открыть утреннюю сводку</a>':''}`
 }

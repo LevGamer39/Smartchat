@@ -1,0 +1,136 @@
+/* Общие стили дизайна SynQ: вход, сводка, статусы, личные дела и профиль. */
+.auth-screen{display:grid;place-items:center;min-height:100dvh;padding:1rem;background:linear-gradient(145deg,var(--tint),var(--soft) 55%,var(--tint))}
+.auth-screen section{width:min(27.5rem,100%);background:var(--surface);border:var(--border);border-radius:1.35rem;padding:clamp(1.25rem,4vw,2rem)}
+.auth-screen h1{font-size:clamp(1.28rem,4.7vw,2rem)}
+.auth-screen p{margin:.25rem 0 1.4rem}
+.auth-screen form{display:grid;gap:1rem}
+.auth-screen label{margin:0;color:var(--ink);font-weight:700;display:grid;gap:.4rem}
+.auth-screen input,.auth-screen select{width:100%;margin:0;min-height:2.8rem;font-weight:500;min-width:0}
+.auth-screen .btn{min-height:2.85rem;width:100%}
+.auth-screen a,.source{color:var(--accent);font-weight:700;font-size:.81rem}
+.auth-switch,.auth-screen small{display:block;text-align:center;margin:1rem auto 0}
+.auth-switch{border-top:var(--border);padding-top:1rem}
+.secret{position:relative}
+.secret input{padding-right:3rem}
+.secret button{position:absolute;inset:0 0 0 auto;width:2.75rem;color:var(--muted);display:grid;place-items:center}
+.auth-screen [hidden]{display:none!important}
+.auth-screen [role=alert]:empty{display:none}
+.auth-screen [role=alert]{color:var(--danger)}
+.source{display:block;width:fit-content;margin:.65rem 0}
+.source:hover,.auth-screen a:hover{text-decoration:underline}
+.accepted,.digest{display:flex;align-items:center;gap:1rem;border:var(--border);background:var(--surface);border-radius:.7rem;padding:.8rem 1.1rem;margin:.75rem 0 1.45rem}
+.accepted{width:fit-content;font-weight:650;line-height:1.2}
+.accepted a[download],.accepted button.download{display:grid;place-items:center;width:2.1rem;height:2.1rem;flex-shrink:0;border:var(--border);border-radius:.4rem;box-shadow:0 3px 6px #17233d1c}
+.digest-title{margin:2rem 0 .75rem}
+.digest{min-height:4.7rem;margin:.5rem 0}
+.digest:hover{background:var(--hover)}
+.digest .badge{width:2rem;min-width:2rem;height:2rem;justify-content:center;padding:.3rem}
+.digest:last-of-type{margin-bottom:2rem}
+.digest small{margin-top:.25rem}
+.status-button{border-radius:6px;max-width:100%;text-align:left}
+.status-button:hover{text-decoration:underline}
+.phone .task-search{display:grid;grid-template-columns:1fr auto;margin:1rem 0}
+.phone .task-search input{min-width:0;width:100%}
+.phone .heading .create{flex-shrink:0;font-size:.78rem;padding:.45rem .65rem}
+.phone .detail aside{margin-top:1rem}
+.phone .detail .status-controls{display:grid;grid-template-columns:1fr auto;gap:.5rem}
+.phone .detail .status-controls .badge{grid-column:1/-1;justify-self:start}
+.phone .detail .status-controls select{width:100%;min-width:0}
+.phone .detail .status-controls .btn{min-width:0}
+@media(max-width:420px){
+.phone .heading:has(.create){flex-wrap:wrap;gap:.75rem}
+.phone .task-search{grid-template-columns:100%}
+.phone .filters{overflow:auto;max-width:100%}
+.phone .filters button{flex-shrink:0}
+.phone .detail .status-controls{grid-template-columns:100%}
+}
+.desktop.focus .heading .create{align-self:flex-start;margin-top:.35rem}
+.desktop.focus .card{padding:1rem 1rem 1.5rem;min-height:8.85rem}
+.desktop.focus .card b{margin:.8rem 0 .45rem}
+.desktop.focus .card .badge{min-height:1.55rem;font-size:.7rem;min-width:6.5rem}
+.desktop.focus .card-next{right:.55rem;font-size:1.45rem}
+.desktop.focus td .badge{font-size:.72rem;min-height:1.6rem;border-radius:.375rem}
+.desktop.focus .card small{color:var(--muted)}
+.desktop.focus .card:first-child small{color:#c6cbd6}
+.desktop.focus .badge.review,.desktop .digest .badge.review{background:#e8eeff;color:#2547c4}
+.desktop.focus .badge.block,.desktop .digest .badge.block{background:#fff2df;color:#814411}
+.desktop.focus .badge.late,.desktop .digest .badge.late{background:#fde8e7;color:#a12632}
+@media(min-width:1200px){
+.desktop header nav{transform:translateX(.35rem)}
+.desktop time{top:.95rem}
+}
+@media(max-width:970px){
+.desktop.focus .card{padding-inline:.75rem}
+.desktop.focus .card .badge{min-width:0}
+}
+/* Мой фокус и сотрудник */
+.employee h1{letter-spacing:-.03em}
+.employee .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin:0 0 1.25rem}
+.employee .stats button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:4.5rem;padding:1rem;border:var(--border);border-radius:.875rem;font-weight:700;text-align:left;background:var(--surface)}
+.employee .stats button.accent{background:#121212;color:white}
+.employee .stats .badge{min-width:1.75rem;justify-content:center}
+.employee .revision-card{display:flex;align-items:center;justify-content:space-between;gap:1rem;border:var(--border);border-radius:.875rem;padding:1.1rem 1.25rem;margin:.75rem 0 1.25rem;background:var(--surface)}
+.employee .revision-card h3{margin:.5rem 0 .25rem;font-size:1rem}
+.employee .revision-card .meta{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;color:var(--muted);font-size:.8rem}
+.employee .focus-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto auto;align-items:center;gap:1rem;border-top:var(--border);min-height:4.4rem;padding:.75rem 0}
+.employee .focus-row small{margin-top:.15rem}
+.employee .focus-row b.warm{color:#995418}
+.employee .focus-row b.cool{color:var(--blue)}
+.employee .empty-line{padding:2rem 0;color:var(--muted)}
+/* Все задачи и архив */
+.tabs{display:flex;gap:.35rem;padding:.3rem;background:var(--soft);border-radius:1.5rem;margin:1.25rem 0}
+.tabs button{flex:1;text-align:center;padding:.55rem .5rem;border-radius:1.1rem;font-weight:700;color:var(--muted)}
+.tabs button.selected{background:var(--blue);color:white}
+.pair{display:grid;grid-template-columns:2fr 1fr;gap:1rem}
+.pair label{display:grid;gap:.3rem;font-size:.8rem;color:var(--muted);font-weight:600}
+.table-row{display:grid;grid-template-columns:2.2fr 1fr 1.1fr 1.1fr;gap:1rem;align-items:center;border-top:var(--border);min-height:4rem;padding:.75rem 0;font-weight:600}
+.table-row small{font-weight:400;color:var(--muted)}
+.table-row.head{font-size:.75rem;color:var(--muted);font-weight:600;border-top:none;min-height:2.5rem}
+.table-row .link{position:relative}
+/* Личные дела */
+.reminder-form{display:grid;grid-template-columns:2fr 1fr auto;gap:1rem;align-items:end;margin:1.5rem 0}
+.reminder-form label{display:grid;gap:.35rem;font-size:.8rem;font-weight:600;color:var(--muted)}
+.note-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:1rem;border-top:var(--border);min-height:3.8rem;padding:.7rem 0}
+.note-row button.note-title{text-align:left;font-weight:600;color:var(--ink)}
+.note-row input[type=checkbox]{width:1.2rem;min-height:0;height:1.2rem;accent-color:var(--blue)}
+.note-row.done .note-title{text-decoration:line-through;color:var(--muted)}
+.note-row .delete{padding:.25rem .45rem;font-size:1.25rem;color:var(--muted)}
+/* Профиль */
+.profile-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(15rem,1fr);gap:1.25rem;align-items:start;margin-top:1.25rem}
+.profile-card{border:var(--border);border-radius:.875rem;padding:1.25rem;background:var(--surface)}
+.profile-card h2{font-size:1.05rem;margin:0 0 .9rem}
+.profile-card form{display:grid;gap:.9rem}
+.profile-card label{display:grid;gap:.35rem;font-size:.8rem;font-weight:600;color:var(--muted)}
+.profile-card .two{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.profile-card .actions{margin-top:.25rem}
+.tag-list{display:flex;gap:.4rem;flex-wrap:wrap;margin:.3rem 0}
+.tag{border:var(--border);border-radius:1rem;padding:.2rem .6rem;font-size:.78rem;background:var(--soft)}
+.phone .profile-grid{grid-template-columns:1fr}
+.phone .reminder-form,.phone .pair{grid-template-columns:1fr}
+.phone .note-row{grid-template-columns:auto minmax(0,1fr) auto}
+.phone .note-row .delete{grid-column:3}
+.phone .focus-row{grid-template-columns:minmax(0,1fr) auto;gap:.4rem .75rem;padding:.8rem 0}
+.phone .focus-row>span:nth-of-type(2){display:none}
+.phone .focus-row .badge{grid-column:2;justify-self:end}
+.phone .focus-row b{grid-column:1/2;font-size:.8rem}
+.phone .table-row{grid-template-columns:1fr auto;gap:.3rem .75rem}
+.phone .table-row.head{display:none}
+.phone .table-row>*:nth-child(3){grid-column:1}
+.phone .table-row>*:nth-child(4){grid-column:2;justify-self:end}
+.phone .employee .stats{grid-template-columns:1fr 1fr}
+.phone .employee .revision-card{display:grid}
+/* Формы и диалоги действий */
+.stack{display:grid;gap:.75rem}
+.stack label,dialog label{display:grid;gap:.3rem;font-size:.8rem;font-weight:600;color:var(--muted)}
+dialog form .buttons{display:flex;gap:.5rem;margin-top:.75rem;flex-wrap:wrap}
+dialog .drop{display:grid;place-items:center;padding:1rem;border:1px dashed var(--muted);border-radius:.5rem;background:var(--soft);text-align:center;cursor:pointer}
+dialog .drop input{display:none}
+.notice{border:var(--border);border-radius:.75rem;padding:.9rem;margin:.75rem 0}
+.notice.block{border-color:#e7c495;background:#fff8ec;color:#663e12}
+.notice.done{border-color:#b8dec9;background:#f0faf4;color:#215a43}
+.notice.review{border-color:#c7d4ff;background:#f2f5ff;color:#1f3c9e}
+.notice ul{margin:.4rem 0 0;padding-left:1.1rem}
+/* Уведомление-тост */
+#toast{position:fixed;bottom:5.5rem;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--base);border-radius:2rem;padding:.7rem 1.3rem;z-index:20;box-shadow:0 .5rem 1.5rem #0003}
+html[data-theme=dark] .employee .stats button.accent{background:var(--blue)}
+html[data-theme=dark] .notice.block{background:#4b331f;color:#ffdaae;border-color:#6d4c2c}

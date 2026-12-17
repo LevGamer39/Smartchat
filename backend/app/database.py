@@ -44,6 +44,29 @@ def migrate_schema() -> None:
                 "ON users (telegram_id)"
             )
         )
+        connection.execute(
+            text(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS work_start "
+                "VARCHAR(5) NOT NULL DEFAULT '09:00'"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS work_end "
+                "VARCHAR(5) NOT NULL DEFAULT '18:00'"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS requested_deadline "
+                "TIMESTAMP WITH TIME ZONE"
+            )
+        )
+        connection.execute(
+            text(
+                "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS request_reason TEXT"
+            )
+        )
 
 
 def create_tables() -> None:

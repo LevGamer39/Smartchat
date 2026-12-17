@@ -16,33 +16,7 @@
   <script defer src="/js/app.js"></script>
 </head>
 <body>
-<div id="app">
-<div class="desktop  ">
-<header><time data-clock="short"></time>
-<nav aria-label="Основные разделы"><a href="/home" >Обзор</a><a href="/tasks" >Поручения</a><a href="/mine" >Мои задачи</a><a href="/review" aria-current="page">Приёмка</a><a href="/team" >Команда</a><a href="/projects" >Проекты</a>
-</nav>
-<div class="tools"><button class="bell" data-panel="alerts" aria-expanded="false" aria-controls="flyout" aria-label="Уведомления"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5z M10 20q2 3 4 0"/></svg></button>
- <button class="avatar" data-panel="account" aria-expanded="false" aria-controls="flyout" aria-label="Меню профиля">АБ</button></div><section id="flyout" aria-label="Меню" tabindex="-1"></section>
-</header>
-<main>
-<div class="heading">
-<div>
-<h1>На доработку</h1><p>Согласовать договор · Илья Волков</p>
-</div>
-</div>
-<form class="comment" id="revision">
-<div>
-<label>Что нужно изменить?<textarea required maxlength="1500" name="comment">Верни срок оплаты в 10 дней и проверь график поставок.</textarea>
-</label>
- <div class="actions"><button class="btn blue">Отправить на доработку</button><button type="button" class="btn " data-go="task/contract">Отмена</button>
-</div><b>Комментарий получит Илья. Поручение вернётся в работу.</b>
-</div>
-<aside><b>Что отправили на проверку</b><a href="/document?from=revision" class="file">Договор_Маяк_v2.pdf<img src="/assets/open.png" alt=""></a><p>Версия на проверке — v2<br>Срок оплаты в файле — 15 дней<br>Ожидали — 10 дней</p>
-</aside>
-</form>
-</main>
-</div>
-</div>
+<div id="app"></div>
 <dialog id="popup"></dialog>
 </body>
 </html>

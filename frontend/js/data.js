@@ -3,17 +3,24 @@ const API = '/api'
 const tokenKey = 'smartchat.token'
 let token = localStorage.getItem(tokenKey)
 
-const state = {user: null, tasks: [], team: [], projects: [], updatedAt: null, draft: undefined}
+const state = {user: null, tasks: [], team: [], projects: [], notes: [], updatedAt: null, draft: undefined}
 state.messages = loadMessages()
 
 let people = []
 let projects = []
 
 const labels = {
-  block: 'Есть препятствие',
+  block: 'Приостановлено',
   review: 'На приёмке',
   late: 'Просрочено',
   work: 'В работе',
+  revision: 'На доработке',
+  done: 'Принято',
+}
+const rawStatusLabels = {
+  in_progress: 'В работе',
+  blocked: 'Приостановлено',
+  pending_acceptance: 'На приёмке',
   revision: 'На доработке',
   done: 'Принято',
 }
@@ -22,12 +29,13 @@ const feedback = 'Верни срок оплаты в 10 дней и прове�
 
 async function api(path, options = {}) {
   const headers = {Accept: 'application/json'}
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  const isForm = options.body instanceof FormData
+  if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = 'Bearer ' + token
   const response = await fetch(API + path, {
     method: options.method || 'GET',
     headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    body: options.body === undefined ? undefined : isForm ? options.body : JSON.stringify(options.body),
   })
   const data = await response.json().catch(() => null)
   if (response.status === 401 && !path.startsWith('/auth/')) {
@@ -57,8 +65,12 @@ async function bootstrap() {
   state.user = data.user
   state.team = data.team
   state.projects = data.projects
+  state.notes = data.notes || []
   people = data.team.map(member => member.full_name)
   projects = data.projects.map(project => project.name)
+  nav = isManager()
+    ? {home: 'Обзор', tasks: 'Поручения', mine: 'Мои задачи', review: 'Приёмка', team: 'Команда', projects: 'Проекты'}
+    : {home: 'Мой фокус', tasks: 'Все задачи и архив', personal: 'Мои дела'}
   state.tasks = data.tasks.map(task => ({
     ...task,
     due: dueLabel(task.deadline),
@@ -100,20 +112,42 @@ function clockLabel(format, now = new Date()) {
   return date + (format === 'long' ? ' · ' : ' • ') + clock.format(now)
 }
 
+const isManager = () => state.user?.role === 'manager'
 const task = id => state.tasks.find(t => String(t.id) === String(id))
 const active = () => state.tasks.filter(t => t.status !== 'done')
 const attentionTasks = () => active().filter(t => ['block', 'review', 'late'].includes(t.status))
 const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-const nav = {home: 'Обзор', tasks: 'Поручения', mine: 'Мои задачи', review: 'Приёмка', team: 'Команда', projects: 'Проекты'}
+let nav = {home: 'Обзор', tasks: 'Поручения', mine: 'Мои задачи', review: 'Приёмка', team: 'Команда', projects: 'Проекты'}
 const small = matchMedia('(max-width: 760px)')
 const isPhone = () => small.matches || ['demo', 'morning'].includes(route) || route.startsWith('bot/')
 const button = (title, to, cls = '') => `<button type="button" class="btn ${cls}" data-go="${to}">${title}</button>`
 const badge = (status, title = labels[status]) => `<span class="badge ${status}">${title}</span>`
 const heading = (title, sub = '', action = '') => `<div class="heading"><div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>${action}</div>`
 const newButton = () => button('Новое поручение', 'new', 'blue create')
-const fileLink = item => item?.submitted_file
-  ? `<a href="/document?task=${item.id}${route === 'revision' ? '&from=revision' : ''}" class="file">${esc(item.submitted_file)}<img src="/assets/open.png" alt=""></a>`
-  : ''
+const fileLink = (item, route) => {
+  const sub = item?.submissions?.at(-1)
+  if (sub?.download_url) return `<button type="button" class="btn file" data-download="${esc(sub.download_url)}" data-name="${esc(sub.file_name || 'result')}">${esc(sub.file_name || 'Файл')}<img src="/assets/open.png" alt=""></button>`
+  return item?.submitted_file
+    ? `<a href="/document?task=${item.id}${route === 'revision' ? '&from=revision' : ''}" class="file">${esc(item.submitted_file)}<img src="/assets/open.png" alt=""></a>`
+    : ''
+}
+
+async function downloadFile(url, name = 'file') {
+  const headers = {}
+  if (token) headers.Authorization = 'Bearer ' + token
+  const response = await fetch(url, {headers})
+  if (!response.ok) throw new Error('Не удалось скачать файл')
+  const blob = await response.blob()
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+}
+
+function roleDenied(title = 'Раздел доступен руководителю') {
+  return heading(title, 'У вашей учётной записи нет доступа к этому разделу') + button('На главную', 'home', 'blue')
+}
 
 // shortcut: срок вводится в локальном поясе браузера, показывается в Europe/Kaliningrad (как в макете)
 function localInput(date) {
@@ -124,6 +158,11 @@ function defaultDeadline() {
   const date = new Date()
   date.setDate(date.getDate() + 1)
   date.setHours(16, 0, 0, 0)
+  return localInput(date)
+}
+function nowInput() {
+  const date = new Date()
+  date.setMinutes(date.getMinutes() + 30)
   return localInput(date)
 }
 

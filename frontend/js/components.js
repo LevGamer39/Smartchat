@@ -1,12 +1,13 @@
 function shell(section,content){
  const phone=isPhone(),bot=route.startsWith('bot/')
- const links=(phone?['home','tasks','team','mine']:Object.keys(nav)).map(id=>
+ const keys=phone?(isManager()?['home','tasks','team','mine']:['home','tasks','personal']):Object.keys(nav)
+ const links=keys.map(id=>
   `<a href="/${id}" ${section===id?'aria-current="page"':''}>${nav[id]}</a>`).join('')
  const bar=`<nav aria-label="Основные разделы">${links}</nav>`
  const tools=`<div class="tools">${toolButtons()}</div><section id="flyout" aria-label="Меню" tabindex="-1"></section>`
  const header=phone?`<header><button class="sections" data-panel="sections" aria-label="Меню разделов" aria-expanded="false" aria-controls="flyout">${icon('menu')} Договорённости</button>${tools}</header>`:
  `<header><time data-clock="short">${clockLabel('short')}</time>${bar}${tools}</header>`
- return `<div class="${phone?'phone':'desktop'} ${bot?'bot':''} ${route==='home'?'focus':''}">${header}<main>${content}</main>${phone&&!bot?'<footer>'+bar+'</footer>':''}</div>`
+ return `<div class="${phone?'phone':'desktop'} ${bot?'bot':''} ${!isManager()?'employee':''} ${route==='home'?'focus':''}">${header}<main>${content}</main>${phone&&!bot?'<footer>'+bar+'</footer>':''}</div>`
 }
 function table(headers,rows,kind='',empty=''){
  return `<div class="table ${kind}"><table><thead><tr>${headers.map(h=>'<th>'+h+'</th>').join('')}</tr></thead><tbody>
@@ -17,10 +18,12 @@ function taskRows(list,focus=false,failed=false){
  const empty=failed?`<div class="empty">Не удалось загрузить поручения${button('Повторить','tasks','blue')}</div>`:
  !list.length?'<div class="empty">На текущий момент всё разобрано</div>':''
  const rows=list.map(t=>{
-  const label=t.status==='block'?(focus?'Приостановлен ›':'Есть препятствие ›'):labels[t.status]
-  const tag=badge(t.status,label)
-  if(isPhone())return `<article class="row" data-go="task/${t.id}"><a href="/task/${t.id}">${esc(t.title)}</a><small>${esc(t.owner)} · ${esc(t.due)}</small>${tag}<i>›</i></article>`
-  return ['task/'+t.id,esc(t.title)+(t.status==='block'&&t.reason?'<small>'+esc(t.reason)+'</small>':''),esc(t.project),esc(t.owner),esc(t.due),tag]
+  const tag=badge(t.status,labels[t.status])
+  const statusTag=isManager()&&t.next_statuses?.length
+   ? `<button type="button" class="status-button" aria-label="Статус · ${esc(t.title)}" data-go="status:${esc(t.id)}">${tag}</button>`
+   : tag
+  if(isPhone())return `<article class="row" data-go="task/${t.id}"><a href="/task/${t.id}">${esc(t.title)}</a><small>${esc(t.owner)} · ${esc(t.due)}</small>${statusTag}<i>›</i></article>`
+  return ['task/'+t.id,esc(t.title)+(t.status==='block'&&t.reason?'<small>'+esc(t.reason)+'</small>':''),esc(t.project),esc(t.owner),esc(t.due),statusTag]
  })
  return isPhone()?rows.join('')+empty:table(['Поручение','Проект','Исполнитель','Срок','Статус'],rows,'tasks',empty)
 }
@@ -46,7 +49,7 @@ function directory(type){
   ?state.team.map(member=>({key:member.id,name:member.full_name}))
   :state.projects.map(item=>({key:item.id,name:item.name}))
  const rows=entries.map(entry=>{
-  const items=active().filter(t=>(team?t.owner:t.project)===entry.name)
+  const items=active().filter(t=>String(team?t.owner_id:t.project_id)===String(entry.key))
   const count=s=>items.filter(t=>t.status===s).length
   const risk=[count('block')?count('block')+' препятствие':'',count('late')?count('late')+' просрочено':''].filter(Boolean).join(' · ')
   const n=items.length-(team?count('review'):0)

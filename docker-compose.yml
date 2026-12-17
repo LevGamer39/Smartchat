@@ -109,6 +109,7 @@ services:
     volumes:
       # app/main.py ищет страницы в ../../frontend, в образе это /frontend.
       - ./frontend:/frontend:ro
+      - ./backend/uploads:/app/uploads
     ports:
       - "127.0.0.1:8000:8000"
     networks:

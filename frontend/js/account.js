@@ -3,11 +3,11 @@ const app=document.querySelector('#app')
 const popup=document.querySelector('#popup')
 const accountKey='synq.account.v1'
 const account=()=>({
+ request:'12:00',summary:'09:00',ahead:'24',
+ ...readJSON(accountKey,{}),
  name:state.user?.full_name||'Пользователь',
  email:state.user?.email||'',
  telegram:Boolean(state.user?.telegram_id),
- request:'12:00',summary:'09:00',ahead:'24',
- ...readJSON(accountKey,{})
 })
 const initials=()=>esc(account().name.trim().split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase())
 const glyphs={
@@ -38,8 +38,10 @@ function profileMenu(){
  rows.map(([key,title,sub])=>`<button class="menu-line" data-ui="${key}">${icon(key)}<span><b>${title}</b><small>${esc(sub)}</small></span>${icon('next')}</button>`).join('')
 }
 function sectionMenu(){
+ const links={...nav,profile:'Мой профиль',settings:'Настройки'}
+ if(isManager())Object.assign(links,{new:'Новое поручение',morning:'Утренняя сводка',demo:'Демо'})
  return '<div class="panel-title"><h2>Разделы</h2>'+closeButton()+'</div>'+
- Object.entries({...nav,new:'Новое поручение',morning:'Утренняя сводка',settings:'Настройки',demo:'Демо'}).map(([id,title])=>`<a href="/${id}" class="section-link">${title}${icon('next')}</a>`).join('')
+ Object.entries(links).map(([id,title])=>`<a href="/${id}" class="section-link">${title}${icon('next')}</a>`).join('')
 }
 let openPanel='',inboxTab='new'
 function hidePanel(restore=false){
@@ -85,7 +87,7 @@ function ui(key){
  if(key==='read'){readEvents();inboxTab='new';updateTools();app.querySelector('[data-tab=new]')?.focus();return}
  hidePanel(true)
  switch(key){
-  case 'profile':return edit(key,'Мой профиль',`<div class="identity"><span class="avatar">${initials()}</span><div><b>${esc(u.name)}</b><small>${esc(state.user?.role_description||'')}</small></div></div><label>Имя и фамилия<input name="name" autocomplete="name" required maxlength="70" pattern=".*\\S.*" value="${esc(u.name)}"></label>`)
+  case 'profile':return go('profile')
   case 'theme':return edit(key,'Оформление',['light','dark'].map((mode,i)=>`<label class="mode"><input type="radio" name="mode" value="${mode}" ${document.documentElement.dataset.theme===mode?'checked':''}>${i?'Тёмная':'Светлая'}</label>`).join(''),'Готово')
   case 'time':return modal('Чек-ины команды',schedule()+'<button class="btn" data-ui="cancel">Готово</button>')
   case 'request':case 'summary':return edit(key,'Расписание чек-ина',`<p>${key==='request'?'Запрос статуса по будням':'Утренняя сводка'}</p><label>Время по Калининграду<input type="time" required name="value" value="${esc(u[key])}"></label>`)
@@ -118,19 +120,6 @@ popup.addEventListener('submit',async e=>{
   case 'theme':
    try{localStorage.setItem('synq.theme',values.mode)}catch{alert('Не удалось сохранить тему');return}
    applyTheme(values.mode);popup.close();return
-  case 'profile':{
-   const name=values.name.trim()
-   if(!name)return
-   const parts=name.split(/\s+/),first=parts[0],last=parts.slice(1).join(' ')
-   try{
-    await api('/auth/me',{method:'PATCH',body:{first_name:first,last_name:last}})
-    await bootstrap()
-   }catch(error){showError(error);return}
-   updateTools()
-   if(['settings','mine','morning'].includes(route))render()
-   notice('Мой профиль','Изменения сохранены.')
-   return
-  }
   case 'email':{
    const email=values.email.trim()
    try{await api('/auth/email/request',{method:'POST',body:{email}})}catch(error){showError(error);return}
@@ -148,7 +137,7 @@ popup.addEventListener('submit',async e=>{
     await bootstrap()
    }catch(error){showError(error);return}
    updateTools()
-   if(['settings','mine','morning'].includes(route))render()
+   if(['settings','profile','mine','morning'].includes(route))render()
    notice('Telegram','Telegram подключён к профилю.')
    return
   }

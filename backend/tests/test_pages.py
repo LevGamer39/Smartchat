@@ -19,10 +19,13 @@ PAGES = [
     "document",
     "demo",
     "morning",
+    "personal",
+    "profile",
     "login",
     "register",
     "confirm-email",
     "reset-password",
+    "reset",
 ]
 
 
@@ -68,20 +71,35 @@ def test_pages_include_theme_and_account_scripts(client):
     for needle in (
         "/js/theme.js",
         "/css/account.css",
+        "/js/data.js",
+        "/js/components.js",
         "/js/inbox.js",
         "/js/account.js",
         "/js/app.js",
-        'data-panel="alerts"',
-        'data-panel="account"',
-        'id="flyout"',
+        'id="app"',
+        'id="popup"',
     ):
         assert needle in home, needle
     assert "/assets/settings.svg" not in home
+    account = client.get("/js/account.js").text
+    for needle in ('data-panel="alerts"', 'data-panel="account"'):
+        assert needle in account, needle
+    assert 'id="flyout"' in client.get("/js/components.js").text
 
     login = client.get("/login").text
     assert "/js/theme.js" in login
     assert "/css/account.css" in login
     assert "/js/account.js" not in login
+    assert "/js/pages/auth.js" in login
+
+    for page, script in (
+        ("personal", "/js/pages/personal.js"),
+        ("profile", "/js/pages/profile.js"),
+        ("reset", "/js/pages/reset.js"),
+    ):
+        body = client.get(f"/{page}").text
+        assert "/js/data.js" in body
+        assert script in body
 
 
 def test_unknown_page_serves_404_html(client):

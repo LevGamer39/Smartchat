@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script src="/js/theme.js"></script>
+  <title>Сброс пароля · Договорённости</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/responsive.css">
+  <link rel="stylesheet" href="/css/auth.css">
+  <link rel="stylesheet" href="/css/account.css">
+  <script defer src="/js/data.js"></script>
+  <script defer src="/js/pages/reset.js"></script>
+</head>
+<body>
+<main class="auth-screen"><section>
+  <h1 id="action-title">Сброс пароля</h1>
+  <p id="action-text">Отправим ссылку для сброса пароля на рабочую почту.</p>
+  <form id="reset-form" novalidate>
+    <label>Рабочая почта<input type="email" required name="email" autocomplete="email" maxlength="255" placeholder="name@company.ru"></label>
+    <div role="alert"></div>
+    <button class="btn blue">Отправить ссылку</button>
+  </form>
+  <a class="auth-switch" href="/login">Вернуться ко входу</a>
+</section></main>
+</body>
+</html>

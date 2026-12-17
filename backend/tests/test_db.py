@@ -91,6 +91,37 @@ def test_migrate_schema_restores_telegram_id(db):
     assert index == 1
 
 
+def test_migrate_schema_restores_profile_and_deadline_columns(db):
+    from app.database import migrate_schema
+
+    for statement in (
+        "ALTER TABLE users DROP COLUMN IF EXISTS work_start",
+        "ALTER TABLE users DROP COLUMN IF EXISTS work_end",
+        "ALTER TABLE tasks DROP COLUMN IF EXISTS requested_deadline",
+        "ALTER TABLE tasks DROP COLUMN IF EXISTS request_reason",
+    ):
+        db.execute(text(statement))
+    db.commit()
+    migrate_schema()
+    migrate_schema()
+
+    expected = {
+        "users": {"work_start", "work_end"},
+        "tasks": {"requested_deadline", "request_reason"},
+    }
+    for table, columns in expected.items():
+        present = set(
+            db.execute(
+                text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = :table"
+                ),
+                {"table": table},
+            ).scalars()
+        )
+        assert columns <= present
+
+
 def test_user_full_name(db):
     user = User(
         login="x",

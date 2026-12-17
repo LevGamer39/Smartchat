@@ -77,6 +77,13 @@ SEED_DEMO = _bool("SEED_DEMO", True)
 APP_URL = _str("APP_URL")
 PUBLIC_URL = (APP_URL or "http://127.0.0.1:8000").rstrip("/")
 
+# ─── Файлы результатов ────────────────────────────────────────────────────────
+UPLOAD_DIR = _str(
+    "UPLOAD_DIR",
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "uploads")),
+)
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
 # ─── Почта (Mailpit) ──────────────────────────────────────────────────────────
 SMTP_HOST = _str("SMTP_HOST", "localhost")
 SMTP_PORT = _int("SMTP_PORT", 1025)

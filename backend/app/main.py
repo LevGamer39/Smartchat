@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import config
 from app.database import create_tables
-from app.routers import auth, data, tasks
+from app.routers import auth, data, personal, tasks
 
 FRONTEND_DIR = os.path.abspath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../frontend")
@@ -69,6 +69,7 @@ for folder in ("css", "js", "assets"):
 
 app.include_router(auth.router)
 app.include_router(tasks.router)
+app.include_router(personal.router)
 app.include_router(data.router)
 
 # Маршруты страниц повторяют frontend_raw/vercel.json: чистые адреса
@@ -93,6 +94,8 @@ PAGES = {
         "document",
         "demo",
         "morning",
+        "personal",
+        "profile",
     )
 }
 PAGES.update(
@@ -101,6 +104,7 @@ PAGES.update(
         "register": "html/auth/register.html",
         "confirm-email": "html/auth/confirm-email.html",
         "reset-password": "html/auth/reset-password.html",
+        "reset": "html/auth/reset.html",
     }
 )
 DETAIL_PAGES = {

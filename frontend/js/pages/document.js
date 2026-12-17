@@ -1,11 +1,18 @@
 function documentView(){
  const t=task(params.get('task')||'')
- const back=t?'task/'+t.id:'tasks'
- return heading(t?.submitted_file||'Документ',t?.title||'')+'<article class="box paper"><h2>Договор поставки</h2>4.2. Оплата производится в течение 15 дней.<h3>Приложение 2. График поставок</h3><p>Партия 1 — 18 декабря. Партия 2 — 24 декабря.</p></article>'+button('К результату',back)
+ if(!t)return notFound()
+ const sub=(t.submissions||[]).at(-1)
+ const name=sub?.file_name||t.submitted_file||'Документ'
+ const payload=sub?.comment||t.submitted_result||'Файл приложен к результату поручения.'
+ const download=sub?.download_url
+  ? `<button type="button" class="btn blue" data-download="${esc(sub.download_url)}" data-name="${esc(name)}">Скачать файл</button>`
+  : ''
+ return heading(name,t.title)+`<article class="box paper"><h2>${esc(name)}</h2><p>${esc(payload)}</p>${sub?.link?`<p><a class="link" href="${esc(sub.link)}" target="_blank" rel="noopener noreferrer">${esc(sub.link)} ↗</a></p>`:''}</article>`+
+  `<div class="actions">${download}${button('К результату','task/'+t.id)}</div>`
 }
 
 function pageSection(){
- return isPhone()?'tasks':'review'
+ return isPhone()||!isManager()?'tasks':'review'
 }
 function pageContent(){
  return documentView()

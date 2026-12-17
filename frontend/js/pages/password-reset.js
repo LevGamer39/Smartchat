@@ -1,8 +1,17 @@
 const resetForm=document.querySelector('#reset-form')
-const resetError=resetForm.querySelector('.error')
+const resetError=resetForm.querySelector('[role=alert]')
 const resetTitle=document.querySelector('#action-title')
 const resetText=document.querySelector('#action-text')
 const resetToken=new URLSearchParams(location.search).get('token')||''
+
+document.addEventListener('click',event=>{
+ const eye=event.target.closest('[data-eye]')
+ if(!eye)return
+ const input=eye.closest('.secret')?.querySelector('input')||resetForm.elements[eye.dataset.eye]
+ if(!input)return
+ input.type=input.type==='password'?'text':'password'
+ eye.setAttribute('aria-label',input.type==='text'?'Скрыть пароль':'Показать пароль')
+})
 
 resetForm.addEventListener('submit',async event=>{
  event.preventDefault()

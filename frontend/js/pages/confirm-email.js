@@ -1,6 +1,6 @@
 const title=document.querySelector('#action-title')
 const text=document.querySelector('#action-text')
-const error=document.querySelector('.auth .error')
+const error=document.querySelector('[role=alert]')
 const goHome=document.querySelector('#go-home')
 const switchAccount=document.querySelector('#switch-account')
 const confirmToken=new URLSearchParams(location.search).get('token')||''

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     Column,
     DateTime,
     Enum as SAEnum,
@@ -77,10 +78,12 @@ class User(Base):
         UUID(as_uuid=True), ForeignKey("teams.id", ondelete="SET NULL"), nullable=True
     )
     role_description = Column(String(255), nullable=True, default="Сотрудник")
+    work_start = Column(String(5), nullable=False, default="09:00", server_default="09:00")
+    work_end = Column(String(5), nullable=False, default="18:00", server_default="18:00")
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
     team = relationship("Team", back_populates="members")
-    aliases = relationship("UserAlias", back_populates="user", cascade="all, delete")
+    aliases = relationship("UserAlias", back_populates="user", cascade="all, delete-orphan")
 
     @property
     def full_name(self) -> str:
@@ -156,6 +159,8 @@ class Task(Base):
     expected_result = Column(Text, nullable=True)
     submitted_result = Column(Text, nullable=True)
     submitted_file = Column(String(255), nullable=True)
+    requested_deadline = Column(DateTime(timezone=True), nullable=True)
+    request_reason = Column(Text, nullable=True)
     priority = Column(
         SAEnum(TaskPriority, name="task_priority"),
         nullable=False,
@@ -174,6 +179,58 @@ class Task(Base):
         back_populates="task",
         cascade="all, delete-orphan",
         order_by="TaskEvent.created_at",
+    )
+    submissions = relationship(
+        "TaskSubmission",
+        back_populates="task",
+        cascade="all, delete-orphan",
+        order_by="TaskSubmission.created_at",
+    )
+
+
+class TaskSubmission(Base):
+    """Сданный сотрудником результат: комментарий, ссылка и/или файл."""
+
+    __tablename__ = "task_submissions"
+
+    id = uuid_pk()
+    task_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("tasks.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    author_id = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    comment = Column(Text, nullable=True)
+    link = Column(Text, nullable=True)
+    file_name = Column(String(255), nullable=True)
+    stored_name = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    task = relationship("Task", back_populates="submissions")
+    author = relationship("User")
+
+
+class PersonalNote(Base):
+    """Личное напоминание сотрудника: видно только владельцу."""
+
+    __tablename__ = "personal_notes"
+
+    id = uuid_pk()
+    user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title = Column(String(255), nullable=False)
+    remind_at = Column(DateTime(timezone=True), nullable=True)
+    done = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_at = Column(
+        DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow
     )
 
 
